@@ -1486,8 +1486,8 @@
 
       const radius = Math.max(11, Math.min(34, Math.round(Math.max(w, h) / 48)));
       // Higher contrastAdj lowers sensitivity threshold (more ink kept) or raises whitening
-      const ratio = Math.max(0.76, Math.min(0.95, 0.885 - contrastAdj * 0.0012));
-      const softBand = 24;
+      const ratio = Math.max(0.74, Math.min(0.93, 0.86 - contrastAdj * 0.0012));
+      const softBand = 32;
 
       for (let y = 0; y < h; y++) {
         const y0 = Math.max(0, y - radius);
@@ -1742,10 +1742,22 @@
       return scannerOcrWorker;
     }
 
+    function padCanvasWhite(src, pad = 32) {
+      const out = document.createElement('canvas');
+      out.width = src.width + pad * 2;
+      out.height = src.height + pad * 2;
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(src, pad, pad);
+      return out;
+    }
+
     async function recognizeCanvasPass(worker, canvas, psm) {
       await worker.setParameters({
         tessedit_pageseg_mode: psm,
-        preserve_interword_spaces: '1'
+        preserve_interword_spaces: '1',
+        user_defined_dpi: '300'
       });
       const res = await worker.recognize(canvas);
       const data = (res && res.data) ? res.data : {};
@@ -1814,23 +1826,23 @@
           }
         });
 
-        // Upscale smaller live camera captures to ~1600px max side so small fonts stay crisp for LSTM
-        const pass1Canvas = buildBaseScannerCanvas(1600);
-        if (scannerFilter === 'gray') {
-          applyPercentileGrayNorm(pass1Canvas, scannerContrastAdj);
-        } else if (scannerFilter === 'original') {
-          if (scannerContrastAdj !== 0) applyPercentileGrayNorm(pass1Canvas, scannerContrastAdj);
+        // Pass 1: Tesseract 5 LSTM prefers soft normalized grayscale with white quiet-zone padding
+        const raw1 = buildBaseScannerCanvas(1600);
+        if (scannerFilter === 'original') {
+          if (scannerContrastAdj !== 0) applyPercentileGrayNorm(raw1, scannerContrastAdj);
         } else {
-          applyAdaptiveDocumentClean(pass1Canvas, scannerContrastAdj);
+          applyPercentileGrayNorm(raw1, scannerContrastAdj + 12);
         }
-        const isTall = pass1Canvas.height > pass1Canvas.width * 1.35;
+        const pass1Canvas = padCanvasWhite(raw1, 32);
+        const isTall = raw1.height > raw1.width * 1.35;
         let best = await recognizeCanvasPass(worker, pass1Canvas, isTall ? '4' : '6');
 
-        // Automatic second pass if result is empty, low confidence, or missed the total amount
-        if (!best.text.trim() || best.conf < 65 || !best.parsed.amount) {
+        // Pass 2: Integral-image adaptive B&W rescues shadowed, dim, or glarey receipts
+        if (!best.text.trim() || best.conf < 68 || !best.parsed.amount) {
           activePass = 2;
-          const pass2Canvas = buildBaseScannerCanvas(1600);
-          applyPercentileGrayNorm(pass2Canvas, 15);
+          const raw2 = buildBaseScannerCanvas(1600);
+          applyAdaptiveDocumentClean(raw2, scannerContrastAdj);
+          const pass2Canvas = padCanvasWhite(raw2, 32);
           const alt = await recognizeCanvasPass(worker, pass2Canvas, isTall ? '6' : '4');
           if (alt.score > best.score) best = alt;
         }
