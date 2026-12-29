@@ -639,43 +639,27 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: REAL DOCUMENT SCANNER + OCR AUTO-FILL ==================== -->
+  <!-- ==================== MODAL: SMART DOCUMENT SCANNER + AUTO OCR ==================== -->
   <div id="modal-scanner" class="hidden fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-4 sm:p-5 space-y-3 fade-in max-h-[94vh] flex flex-col">
       <!-- Header -->
       <div class="flex items-center justify-between gap-2 shrink-0">
         <div>
           <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-            <i data-lucide="scan-line" class="w-4 h-4 text-indigo-600"></i> Smart Document Scanner &amp; OCR
+            <i data-lucide="scan-line" class="w-4 h-4 text-indigo-600"></i> Scan Receipt
           </h3>
-          <p class="text-[11px] text-slate-500">Adaptive scan enhancement, edge trim, local OCR &amp; 1-click expense auto-fill.</p>
+          <p class="text-[11px] text-slate-500">Auto-captures, enhances &amp; extracts expense details locally.</p>
         </div>
-        <button type="button" id="scanner-close-btn" class="text-slate-500 hover:text-slate-800 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button type="button" id="scanner-close-btn" aria-label="Close scanner" class="text-slate-500 hover:text-slate-800 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
 
-      <!-- Source Controls -->
-      <div class="shrink-0 flex flex-wrap items-center gap-1.5">
-        <button type="button" id="scanner-start-cam-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold">Live Camera</button>
-        <label class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 focus-within:ring-2 focus-within:ring-indigo-400 text-white text-[11px] font-semibold cursor-pointer">
-          Snap Photo
-          <input id="scanner-cam-file-input" type="file" accept="image/*" capture="environment" class="sr-only" />
-        </label>
-        <label class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 focus-within:ring-2 focus-within:ring-slate-400 text-slate-700 text-[11px] font-semibold cursor-pointer">
-          Load Image
-          <input id="scanner-file-input" type="file" accept="image/*" class="sr-only" />
-        </label>
-        <button type="button" id="scanner-sample-tile-btn" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">Sample: Tile Bill</button>
-        <button type="button" id="scanner-sample-cafe-btn" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-[11px] font-semibold">Sample: Cafe Receipt</button>
-        <button type="button" id="scanner-capture-btn" class="hidden px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold">Capture Frame</button>
-      </div>
-
-      <!-- Workspace: Left = Canvas Preview with Edge Trim; Right = Extracted OCR Fields -->
+      <!-- Workspace: Left = Auto Camera / Enhanced Preview; Right = Extracted Expense Fields -->
       <div class="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-3 overflow-y-auto">
         <!-- Scanner Preview -->
         <div class="md:col-span-7 flex flex-col gap-2">
-          <div id="scanner-stage" class="relative bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center min-h-[220px] max-h-[300px] border border-slate-200">
-            <video id="scanner-video" class="hidden w-full max-h-[300px] object-contain" autoplay playsinline muted></video>
-            <canvas id="scanner-canvas" class="max-w-full max-h-[290px] object-contain"></canvas>
+          <div id="scanner-stage" class="relative bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center min-h-[240px] max-h-[320px] border border-slate-200">
+            <video id="scanner-video" class="hidden w-full max-h-[320px] object-contain" autoplay playsinline muted></video>
+            <canvas id="scanner-canvas" class="hidden max-w-full max-h-[310px] object-contain"></canvas>
             <!-- Viewfinder Corner Guides -->
             <div id="scanner-guides" class="hidden pointer-events-none absolute inset-4">
               <div class="absolute top-0 left-0 w-6 h-6 border-t-2 border-l-2 border-emerald-400 rounded-tl"></div>
@@ -683,48 +667,60 @@
               <div class="absolute bottom-0 left-0 w-6 h-6 border-b-2 border-l-2 border-emerald-400 rounded-bl"></div>
               <div class="absolute bottom-0 right-0 w-6 h-6 border-b-2 border-r-2 border-emerald-400 rounded-br"></div>
             </div>
-            <div id="scanner-empty-msg" class="absolute inset-0 flex flex-col items-center justify-center text-slate-300 text-xs p-4 text-center gap-1.5">
-              <i data-lucide="file-scan" class="w-8 h-8 opacity-75"></i>
-              <span>Tap <strong>Snap Photo</strong> (phone camera), <strong>Load Image</strong>, or try a <strong>Sample</strong> bill above.</span>
-              <span class="text-[10px] text-slate-400">Live Camera requires camera permission &amp; HTTPS.</span>
+            <div id="scanner-empty-msg" class="absolute inset-0 flex flex-col items-center justify-center text-slate-200 text-xs p-4 text-center gap-2">
+              <i data-lucide="camera" class="w-8 h-8 opacity-75"></i>
+              <span id="scanner-empty-text">Starting camera…</span>
+              <span class="text-[10px] text-slate-400">Or use Snap Photo / Upload below.</span>
             </div>
           </div>
 
-          <!-- Scanner Enhancement Filter Strip -->
-          <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <div class="flex flex-wrap items-center gap-1" id="scanner-filters">
-              <button type="button" data-filter="bw" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-900 text-white text-[10px] font-bold">B&amp;W Scan</button>
-              <button type="button" data-filter="enhanced" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold">Enhanced</button>
-              <button type="button" data-filter="gray" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold">Gray</button>
-              <button type="button" data-filter="original" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold">Original</button>
-            </div>
-            <div class="flex items-center gap-1">
-              <button type="button" id="scanner-rotate-btn" class="px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[10px] font-semibold text-slate-700">↻ 90°</button>
-              <button type="button" id="scanner-crop-btn" class="px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[10px] font-semibold text-slate-700">Auto-Trim</button>
-            </div>
+          <!-- Minimal Action Row -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" id="scanner-capture-btn" class="hidden flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">Capture Receipt</button>
+            <button type="button" id="scanner-start-cam-btn" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold transition">Retry Camera</button>
+            <label class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 focus-within:ring-2 focus-within:ring-indigo-400 text-white text-[11px] font-semibold cursor-pointer transition">
+              Snap Photo
+              <input id="scanner-cam-file-input" type="file" accept="image/*" capture="environment" class="sr-only" />
+            </label>
+            <label class="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 focus-within:ring-2 focus-within:ring-slate-400 text-slate-700 text-[11px] font-semibold cursor-pointer transition">
+              Upload
+              <input id="scanner-file-input" type="file" accept="image/*" class="sr-only" />
+            </label>
+            <button type="button" id="scanner-rotate-btn" title="Rotate 90° and re-read" class="hidden px-2.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700">↻</button>
           </div>
 
-          <!-- Fine-Tune Sliders (Crop Margin + Contrast) -->
-          <div class="grid grid-cols-2 gap-2 px-1 text-[10px] text-slate-600">
-            <label class="flex flex-col gap-0.5">
-              <span class="flex justify-between font-semibold"><span>Edge Trim</span><span id="scanner-trim-val">0%</span></span>
-              <input id="scanner-trim-range" type="range" min="0" max="20" step="1" value="0" class="w-full accent-slate-900" />
-            </label>
-            <label class="flex flex-col gap-0.5">
-              <span class="flex justify-between font-semibold"><span>Contrast</span><span id="scanner-contrast-val">0</span></span>
-              <input id="scanner-contrast-range" type="range" min="-40" max="60" step="5" value="0" class="w-full accent-indigo-600" />
-            </label>
-          </div>
+          <!-- Optional manual adjustments (collapsed by default) -->
+          <details id="scanner-adjust-details" class="hidden rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] text-slate-600">
+            <summary class="cursor-pointer font-semibold text-slate-700">Adjust scan (optional)</summary>
+            <div class="pt-2 space-y-2">
+              <div class="flex flex-wrap items-center gap-1" id="scanner-filters">
+                <button type="button" data-filter="bw" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-900 text-white text-[10px] font-bold">Auto Clean</button>
+                <button type="button" data-filter="enhanced" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold">Enhanced</button>
+                <button type="button" data-filter="gray" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold">Gray</button>
+                <button type="button" data-filter="original" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold">Original</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="flex flex-col gap-0.5">
+                  <span class="flex justify-between font-semibold"><span>Edge Trim</span><span id="scanner-trim-val">0%</span></span>
+                  <input id="scanner-trim-range" type="range" min="0" max="20" step="1" value="0" class="w-full accent-slate-900" />
+                </label>
+                <label class="flex flex-col gap-0.5">
+                  <span class="flex justify-between font-semibold"><span>Contrast</span><span id="scanner-contrast-val">0</span></span>
+                  <input id="scanner-contrast-range" type="range" min="-40" max="60" step="5" value="0" class="w-full accent-indigo-600" />
+                </label>
+              </div>
+            </div>
+          </details>
         </div>
 
-        <!-- OCR Extraction & Auto-Fill Panel -->
+        <!-- Extracted Fields Panel -->
         <div class="md:col-span-5 flex flex-col gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] font-bold text-slate-800">Read Expense Fields (OCR)</span>
-            <button type="button" id="scanner-run-ocr-btn" class="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold">Read Doc</button>
-          </div>
           <div class="space-y-1">
-            <div id="scanner-ocr-status" class="text-[10px] text-slate-600 leading-snug">Load or capture a document to extract merchant, amount &amp; date.</div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-slate-800">Extracted Details</span>
+              <span id="scanner-confidence-badge" class="hidden px-1.5 py-0.5 rounded text-[9px] font-bold"></span>
+            </div>
+            <div id="scanner-ocr-status" class="text-[10px] text-slate-600 leading-snug">Point at a receipt and tap Capture — details fill in automatically.</div>
             <div id="scanner-ocr-progress-wrap" class="hidden w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
               <div id="scanner-ocr-progress-bar" class="h-full bg-indigo-600 transition-all duration-150" style="width:0%"></div>
             </div>
@@ -744,7 +740,7 @@
               </select>
             </div>
             <div class="grid grid-cols-2 gap-1.5">
-              <input id="ocr-date" type="date" value="2026-12-29" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px]" />
+              <input id="ocr-date" type="date" value="" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px]" />
               <select id="ocr-doc-type" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold">
                 <option value="Receipt">Receipt</option>
                 <option value="Invoice">Invoice</option>
@@ -758,13 +754,12 @@
           </div>
 
           <details class="text-[10px] text-slate-500">
-            <summary class="cursor-pointer font-semibold">View / paste receipt text</summary>
-            <textarea id="ocr-raw-text" rows="3" placeholder="Extracted text appears here — or paste bill text and click Parse." class="mt-1 w-full p-2 rounded bg-white border border-slate-200 font-mono text-[9px] text-slate-700"></textarea>
-            <button type="button" id="scanner-parse-text-btn" class="mt-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[9px] font-semibold">Parse Text Above</button>
+            <summary class="cursor-pointer font-semibold">Detected text (auto-parses)</summary>
+            <textarea id="ocr-raw-text" rows="3" placeholder="Detected text appears here — paste bill text to auto-fill." class="mt-1 w-full p-2 rounded bg-white border border-slate-200 font-mono text-[9px] text-slate-700"></textarea>
           </details>
 
-          <button type="button" id="scanner-apply-btn" class="mt-auto w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
-            Use Scan &amp; Auto-Fill Expense
+          <button type="button" id="scanner-apply-btn" class="mt-auto w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+            Save Expense
           </button>
         </div>
       </div>
@@ -1105,34 +1100,51 @@
       reader.readAsDataURL(file);
     }
 
-    // ==================== REAL DOCUMENT SCANNER + CLIENT-SIDE OCR ENGINE ====================
+    // ==================== SMART DOCUMENT SCANNER + AUTO OCR ENGINE ====================
     let scannerStream = null;
     let scannerCamStarting = false;
-    let scannerSourceImg = null; // HTMLCanvasElement holding normalized max-1400px un-filtered source
+    let scannerSourceImg = null; // HTMLCanvasElement holding normalized max-1800px un-filtered source
     let scannerFilter = 'bw';
     let scannerRotation = 0;
     let scannerTrimPct = 0;
     let scannerContrastAdj = 0;
-    let scannerReturnTarget = 'new_expense'; // 'new_expense' | 'existing_docs'
-    let scannerSampleText = null;
+    let scannerReturnTarget = 'new_expense'; // 'new_expense' | 'add_form' | 'existing_docs'
     let scannerOcrRunning = false;
+    let scannerOcrPending = false;
+    let scannerOcrWorker = null;
+    let scannerOcrTimer = null;
+    let scannerParseTimer = null;
+
+    function todayISO() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
 
     function updateScannerCamButton(mode = 'idle') {
       const btn = document.getElementById('scanner-start-cam-btn');
       if (!btn) return;
       if (mode === 'active') {
+        btn.classList.add('hidden');
         btn.disabled = false;
-        btn.textContent = 'Stop Camera';
-        btn.className = 'px-2.5 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-700 text-white text-[11px] font-semibold';
       } else if (mode === 'starting') {
+        btn.classList.remove('hidden');
         btn.disabled = true;
         btn.textContent = 'Starting…';
-        btn.className = 'px-2.5 py-1.5 rounded-lg bg-slate-400 text-white text-[11px] font-semibold cursor-wait';
+        btn.className = 'px-3 py-2 rounded-xl bg-slate-400 text-white text-[11px] font-semibold cursor-wait';
       } else {
+        btn.classList.remove('hidden');
         btn.disabled = false;
-        btn.textContent = 'Live Camera';
-        btn.className = 'px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold';
+        btn.textContent = scannerSourceImg ? 'Retake' : 'Retry Camera';
+        btn.className = 'px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold transition';
       }
+    }
+
+    function setScannerPostCaptureUI(hasImage) {
+      const rot = document.getElementById('scanner-rotate-btn');
+      const adj = document.getElementById('scanner-adjust-details');
+      if (rot) rot.classList.toggle('hidden', !hasImage);
+      if (adj) adj.classList.toggle('hidden', !hasImage);
     }
 
     function stopScannerCamera() {
@@ -1153,32 +1165,45 @@
       if (!scannerSourceImg) {
         const empty = document.getElementById('scanner-empty-msg');
         if (empty) empty.classList.remove('hidden');
+        const canvas = document.getElementById('scanner-canvas');
+        if (canvas) canvas.classList.add('hidden');
       } else {
+        const empty = document.getElementById('scanner-empty-msg');
+        if (empty) empty.classList.add('hidden');
         const canvas = document.getElementById('scanner-canvas');
         if (canvas) canvas.classList.remove('hidden');
       }
+      setScannerPostCaptureUI(!!scannerSourceImg);
       updateScannerCamButton('idle');
+    }
+
+    async function terminateScannerWorker() {
+      if (scannerOcrWorker) {
+        const w = scannerOcrWorker;
+        scannerOcrWorker = null;
+        try { await w.terminate(); } catch {}
+      }
     }
 
     function getCameraErrorMessage(err) {
       const name = err && err.name ? err.name : '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        return 'Camera permission denied. Allow camera access in your browser site settings (lock/tune icon), then tap Live Camera again — or use Snap Photo.';
+        return 'Camera permission denied. Allow camera access in browser site settings, or tap Snap Photo / Upload.';
       }
       if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        return 'No camera found on this device. Use Snap Photo or Load Image instead.';
+        return 'No camera detected. Tap Snap Photo or Upload instead.';
       }
       if (name === 'NotReadableError' || name === 'TrackStartError') {
-        return 'Camera is currently in use by another app or tab. Close it and tap Live Camera again.';
+        return 'Camera is busy in another app or tab. Close it and tap Retry Camera.';
       }
       if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
-        return 'Requested camera mode is unavailable on this device. Use Snap Photo or Load Image instead.';
+        return 'Rear camera unavailable. Tap Snap Photo or Upload instead.';
       }
       if (name === 'SecurityError') {
-        return 'Camera access is blocked by browser or iframe security policy. Open the page directly over HTTPS or use Snap Photo.';
+        return 'Camera blocked by browser security policy. Use HTTPS directly, or tap Snap Photo / Upload.';
       }
       const detail = (err && (err.message || err.name)) ? ` (${err.message || err.name})` : '';
-      return `Could not start camera${detail}. Try Snap Photo or Load Image.`;
+      return `Could not start camera${detail}. Tap Snap Photo or Upload.`;
     }
 
     async function requestScannerStream() {
@@ -1203,30 +1228,36 @@
     async function startScannerCamera() {
       if (scannerCamStarting) return;
       const statusEl = document.getElementById('scanner-ocr-status');
+      const emptyTxt = document.getElementById('scanner-empty-text');
       if (scannerStream) {
         stopScannerCamera();
-        statusEl.textContent = 'Camera stopped. Tap Live Camera, Snap Photo, or Load Image.';
         return;
       }
       if (!window.isSecureContext) {
-        statusEl.textContent = 'Live Camera requires HTTPS (or localhost). Open the HTTPS link or tap Snap Photo / Load Image.';
-        toast('Live Camera requires HTTPS — use Snap Photo or Load Image.', 'warn');
+        const m = 'Live camera needs HTTPS. Use Snap Photo or Upload below.';
+        if (emptyTxt) emptyTxt.textContent = m;
+        statusEl.textContent = m;
+        updateScannerCamButton('idle');
         return;
       }
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-        statusEl.textContent = 'Live Camera API is unavailable in this browser. Tap Snap Photo or Load Image.';
-        toast('Use Snap Photo (native camera) or Load Image here.', 'warn');
+        const m = 'Live camera unavailable here. Tap Snap Photo or Upload.';
+        if (emptyTxt) emptyTxt.textContent = m;
+        statusEl.textContent = m;
+        updateScannerCamButton('idle');
         return;
       }
 
       scannerCamStarting = true;
+      scannerSourceImg = null;
+      setScannerPostCaptureUI(false);
       updateScannerCamButton('starting');
+      if (emptyTxt) emptyTxt.textContent = 'Starting camera…';
       statusEl.textContent = 'Requesting camera permission…';
       try {
         const stream = await requestScannerStream();
         scannerStream = stream;
         const vid = document.getElementById('scanner-video');
-        // Ensure inline/muted playback properties before attaching stream (iOS Safari requirement)
         vid.playsInline = true;
         vid.muted = true;
         vid.autoplay = true;
@@ -1234,7 +1265,6 @@
         vid.setAttribute('muted', '');
         vid.srcObject = stream;
 
-        // Reveal video BEFORE play() so mobile WebKit decodes frames properly
         document.getElementById('scanner-canvas').classList.add('hidden');
         document.getElementById('scanner-empty-msg').classList.add('hidden');
         vid.classList.remove('hidden');
@@ -1261,19 +1291,19 @@
         document.getElementById('scanner-capture-btn').classList.remove('hidden');
         document.getElementById('scanner-guides').classList.remove('hidden');
         updateScannerCamButton('active');
-        statusEl.textContent = 'Align receipt inside green corners & tap Capture Frame.';
+        statusEl.textContent = 'Hold receipt steady inside corners & tap Capture Receipt.';
       } catch (err) {
         stopScannerCamera();
         const msg = getCameraErrorMessage(err);
+        if (emptyTxt) emptyTxt.textContent = msg;
         statusEl.textContent = msg;
-        toast(err && err.name ? `Camera error: ${err.name}` : 'Could not start camera.', 'warn');
         console.warn('Scanner camera error:', err);
       } finally {
         scannerCamStarting = false;
       }
     }
 
-    function normalizeImageToCanvas(sourceEl, maxDim = 1400) {
+    function normalizeImageToCanvas(sourceEl, maxDim = 1800) {
       const sw = sourceEl.naturalWidth || sourceEl.videoWidth || sourceEl.width;
       const sh = sourceEl.naturalHeight || sourceEl.videoHeight || sourceEl.height;
       const scale = Math.min(1, maxDim / Math.max(sw, sh, 1));
@@ -1284,21 +1314,33 @@
       return c;
     }
 
+    function resetScannerFields() {
+      document.getElementById('ocr-merchant').value = '';
+      document.getElementById('ocr-amount').value = '';
+      document.getElementById('ocr-date').value = todayISO();
+      document.getElementById('ocr-doc-type').value = 'Receipt';
+      document.getElementById('ocr-raw-text').value = '';
+      const badge = document.getElementById('scanner-confidence-badge');
+      if (badge) badge.classList.add('hidden');
+    }
+
     function loadScannerImageFile(file) {
       if (!file) return;
       stopScannerCamera();
       const statusEl = document.getElementById('scanner-ocr-status');
-      statusEl.textContent = 'Loading image…';
+      statusEl.textContent = 'Loading & enhancing image…';
 
       const handleImageEl = (img, cleanup) => {
         img.onload = () => {
-          scannerSourceImg = normalizeImageToCanvas(img, 1400);
+          scannerSourceImg = normalizeImageToCanvas(img, 1800);
           if (cleanup) cleanup();
-          scannerSampleText = null;
           scannerRotation = 0;
           scannerTrimPct = 0;
           scannerContrastAdj = 0;
+          scannerFilter = 'bw';
+          syncScannerFilterButtons();
           syncScannerSliders();
+          setScannerPostCaptureUI(true);
           renderScannerCanvas();
           runScannerOCR();
         };
@@ -1340,6 +1382,14 @@
       if (cv) cv.textContent = `${scannerContrastAdj > 0 ? '+' : ''}${scannerContrastAdj}`;
     }
 
+    function syncScannerFilterButtons() {
+      document.querySelectorAll('.scan-filter-btn').forEach(b => {
+        b.className = b.dataset.filter === scannerFilter
+          ? 'scan-filter-btn px-2 py-1 rounded-md bg-slate-900 text-white text-[10px] font-bold'
+          : 'scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold';
+      });
+    }
+
     function openScannerModal(returnTarget = 'new_expense') {
       scannerReturnTarget = returnTarget;
       const bEl = document.getElementById('ocr-bucket');
@@ -1353,16 +1403,30 @@
       bEl.onchange = sync; sync();
       document.getElementById('ocr-currency').value = state.baseCurrency;
       document.getElementById('scanner-apply-btn').textContent = returnTarget === 'existing_docs'
-        ? 'Attach Enhanced Scan'
-        : 'Use Scan & Auto-Fill Expense';
+        ? 'Attach Scan'
+        : returnTarget === 'add_form'
+          ? 'Use Scan & Fill'
+          : 'Save Expense';
       document.getElementById('scanner-ocr-progress-wrap').classList.add('hidden');
+      const adj = document.getElementById('scanner-adjust-details');
+      if (adj) adj.open = false;
+      resetScannerFields();
+      scannerSourceImg = null;
+      scannerRotation = 0;
+      scannerTrimPct = 0;
+      scannerContrastAdj = 0;
+      scannerFilter = 'bw';
+      syncScannerFilterButtons();
       syncScannerSliders();
+      setScannerPostCaptureUI(false);
       document.getElementById('modal-scanner').classList.remove('hidden');
       if (window.lucide) lucide.createIcons();
+      // Auto-start camera immediately so the user doesn't have to click an extra button
+      startScannerCamera();
     }
 
-    function buildOcrPreparedCanvas() {
-      // Builds a clean, contrast-normalized grayscale canvas optimal for Tesseract OCR
+    // Build rotated/trimmed base canvas, optionally upscaled for sharper OCR on small frames
+    function buildBaseScannerCanvas(targetMaxDim = 0) {
       const out = document.createElement('canvas');
       if (!scannerSourceImg) return out;
       const sw = scannerSourceImg.width;
@@ -1372,31 +1436,113 @@
       const cw = Math.max(40, sw - padX * 2);
       const ch = Math.max(40, sh - padY * 2);
       const rotated = (scannerRotation % 180 !== 0);
-      out.width = rotated ? ch : cw;
-      out.height = rotated ? cw : ch;
-      const ctx = out.getContext('2d');
+      const bw = rotated ? ch : cw;
+      const bh = rotated ? cw : ch;
+      let scale = 1;
+      if (targetMaxDim > 0) {
+        const curMax = Math.max(bw, bh, 1);
+        if (curMax < targetMaxDim) scale = Math.min(2.4, targetMaxDim / curMax);
+        else if (curMax > 2000) scale = 2000 / curMax;
+      }
+      out.width = Math.max(1, Math.round(bw * scale));
+      out.height = Math.max(1, Math.round(bh * scale));
+      const ctx = out.getContext('2d', { willReadFrequently: true });
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.save();
       ctx.translate(out.width / 2, out.height / 2);
       ctx.rotate((scannerRotation * Math.PI) / 180);
-      ctx.drawImage(scannerSourceImg, padX, padY, cw, ch, -cw / 2, -ch / 2, cw, ch);
+      ctx.drawImage(scannerSourceImg, padX, padY, cw, ch, -(cw * scale) / 2, -(ch * scale) / 2, cw * scale, ch * scale);
       ctx.restore();
+      return out;
+    }
 
-      const imgData = ctx.getImageData(0, 0, out.width, out.height);
+    // Integral-image local adaptive threshold (shadow/glare/dark-border invariant, smooth anti-aliased ink)
+    function applyAdaptiveDocumentClean(canvas, contrastAdj = 0) {
+      const w = canvas.width, h = canvas.height;
+      if (!w || !h) return canvas;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const imgData = ctx.getImageData(0, 0, w, h);
       const d = imgData.data;
-      let minL = 255, maxL = 0;
-      for (let i = 0; i < d.length; i += 4) {
-        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-        if (lum < minL) minL = lum;
-        if (lum > maxL) maxL = lum;
+      const n = w * h;
+      const lum = new Uint8Array(n);
+      for (let i = 0, p = 0; i < n; i++, p += 4) {
+        lum[i] = Math.round(0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]);
       }
-      const range = Math.max(20, maxL - minL);
-      for (let i = 0; i < d.length; i += 4) {
-        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-        const norm = Math.min(255, Math.max(0, ((lum - minL) / range) * 255));
-        d[i] = d[i + 1] = d[i + 2] = norm;
+
+      // Compute summed-area table (stride w+1)
+      const stride = w + 1;
+      const sat = new Float64Array(stride * (h + 1));
+      for (let y = 0; y < h; y++) {
+        let rowSum = 0;
+        const rowOff = (y + 1) * stride;
+        const prevOff = y * stride;
+        const lOff = y * w;
+        for (let x = 0; x < w; x++) {
+          rowSum += lum[lOff + x];
+          sat[rowOff + x + 1] = sat[prevOff + x + 1] + rowSum;
+        }
+      }
+
+      const radius = Math.max(11, Math.min(34, Math.round(Math.max(w, h) / 48)));
+      // Higher contrastAdj lowers sensitivity threshold (more ink kept) or raises whitening
+      const ratio = Math.max(0.76, Math.min(0.95, 0.885 - contrastAdj * 0.0012));
+      const softBand = 24;
+
+      for (let y = 0; y < h; y++) {
+        const y0 = Math.max(0, y - radius);
+        const y1 = Math.min(h - 1, y + radius);
+        const r0 = y0 * stride;
+        const r1 = (y1 + 1) * stride;
+        const rowIdx = y * w;
+        for (let x = 0; x < w; x++) {
+          const x0 = Math.max(0, x - radius);
+          const x1 = Math.min(w - 1, x + radius);
+          const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+          const sum = sat[r1 + x1 + 1] - sat[r0 + x1 + 1] - sat[r1 + x0] + sat[r0 + x0];
+          const mean = sum / area;
+          const v = lum[rowIdx + x];
+          const thresh = mean * ratio;
+          let out;
+          if (v >= thresh + 6) out = 255;
+          else if (v <= thresh - softBand) out = 12;
+          else out = Math.round(((v - (thresh - softBand)) / (softBand + 6)) * 243 + 12);
+          const p = (rowIdx + x) * 4;
+          d[p] = d[p + 1] = d[p + 2] = out;
+        }
       }
       ctx.putImageData(imgData, 0, 0);
-      return out;
+      return canvas;
+    }
+
+    // Percentile-clipped grayscale stretch (ignores outlier glare/dark desk pixels)
+    function applyPercentileGrayNorm(canvas, contrastAdj = 0) {
+      const w = canvas.width, h = canvas.height;
+      if (!w || !h) return canvas;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      const hist = new Uint32Array(256);
+      const n = w * h;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = Math.min(255, Math.max(0, Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2])));
+        hist[l]++;
+      }
+      const lowTarget = n * 0.02, highTarget = n * 0.98;
+      let acc = 0, pLow = 0, pHigh = 255;
+      for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= lowTarget) { pLow = i; break; } }
+      acc = 0;
+      for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= n - highTarget) { pHigh = i; break; } }
+      const range = Math.max(25, pHigh - pLow);
+      const cf = 1 + contrastAdj / 100;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        const norm = Math.min(255, Math.max(0, ((l - pLow) / range) * 255));
+        const v = Math.min(255, Math.max(0, (norm - 128) * cf + 128));
+        d[i] = d[i + 1] = d[i + 2] = v;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return canvas;
     }
 
     function renderScannerCanvas() {
@@ -1405,48 +1551,27 @@
       document.getElementById('scanner-empty-msg').classList.add('hidden');
       canvas.classList.remove('hidden');
 
-      const sw = scannerSourceImg.width;
-      const sh = scannerSourceImg.height;
-      const padX = Math.round(sw * scannerTrimPct);
-      const padY = Math.round(sh * scannerTrimPct);
-      const cw = Math.max(40, sw - padX * 2);
-      const ch = Math.max(40, sh - padY * 2);
-
-      const rotated = (scannerRotation % 180 !== 0);
-      canvas.width = rotated ? ch : cw;
-      canvas.height = rotated ? cw : ch;
-      const ctx = canvas.getContext('2d');
-      ctx.save();
-      ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.rotate((scannerRotation * Math.PI) / 180);
-      ctx.drawImage(scannerSourceImg, padX, padY, cw, ch, -cw / 2, -ch / 2, cw, ch);
-      ctx.restore();
+      const base = buildBaseScannerCanvas(0);
+      canvas.width = base.width;
+      canvas.height = base.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(base, 0, 0);
 
       if (scannerFilter === 'original' && scannerContrastAdj === 0) return;
+      if (scannerFilter === 'bw') {
+        applyAdaptiveDocumentClean(canvas, scannerContrastAdj);
+        return;
+      }
+      if (scannerFilter === 'gray') {
+        applyPercentileGrayNorm(canvas, scannerContrastAdj);
+        return;
+      }
 
       const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const d = imgData.data;
-
-      // Compute mean luminance so B&W threshold adapts to dim or shadowed phone photos
-      let sumLum = 0;
-      const pxCount = d.length / 4;
-      for (let i = 0; i < d.length; i += 4) {
-        sumLum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      }
-      const meanLum = sumLum / Math.max(1, pxCount);
-      const thresh = Math.min(205, Math.max(85, meanLum - 12 - scannerContrastAdj * 0.4));
       const contrastFactor = 1 + scannerContrastAdj / 100;
-
       for (let i = 0; i < d.length; i += 4) {
-        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-        if (scannerFilter === 'gray') {
-          const v = Math.min(255, Math.max(0, (lum - 128) * contrastFactor + 128));
-          d[i] = d[i + 1] = d[i + 2] = v;
-        } else if (scannerFilter === 'bw') {
-          // Smooth adaptive document scan: crisp white paper + dark ink without destroying thin strokes
-          const v = lum > thresh + 14 ? 255 : (lum < thresh - 22 ? 16 : Math.min(255, Math.max(0, ((lum - (thresh - 22)) / 36) * 239 + 16)));
-          d[i] = d[i + 1] = d[i + 2] = v;
-        } else if (scannerFilter === 'enhanced') {
+        if (scannerFilter === 'enhanced') {
           const c = 1.28 * contrastFactor;
           const bright = 14;
           d[i] = Math.min(255, Math.max(0, (d[i] - 128) * c + 128 + bright));
@@ -1461,185 +1586,281 @@
       ctx.putImageData(imgData, 0, 0);
     }
 
-    function parseOCRReceiptText(text) {
-      const rawEl = document.getElementById('ocr-raw-text');
-      if (rawEl) rawEl.value = (text || '').trim();
-      const lines = (text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    // Pure extraction helper so dual-pass OCR can compare candidate quality before populating UI
+    function extractReceiptFields(text) {
+      const clean = (text || '').trim();
+      const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
-      // Merchant: first meaningful non-header text line
-      let merchant = lines.find(l => l.length >= 3 && !/^(tax|gst|invoice|receipt|bill|cash|date|order|tel|ph)/i.test(l)) || '';
-      merchant = merchant.replace(/[^A-Za-z0-9 &.,'-]/g, '').trim().slice(0, 38);
+      // Merchant: first meaningful non-header text line with >= 3 letters
+      const headerNoise = /^(tax\s*invoice|invoice|receipt|bill\b|cash\s*memo|gstin?|date|time|order|tel|ph|phone|mob|welcome|original|duplicate|customer\s*copy|powered\s*by)/i;
+      let merchant = lines.find(l => {
+        const letters = (l.match(/[A-Za-z]/g) || []).length;
+        return letters >= 3 && !headerNoise.test(l);
+      }) || '';
+      merchant = merchant.replace(/[^A-Za-z0-9 &.,'-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 38);
 
-      // Currency & Amount: prefer lines with TOTAL / GRAND TOTAL / NET / PAYABLE
+      // Currency detection (handles common OCR misread "Es." for "Rs." near amounts)
       let curr = state.baseCurrency;
-      if (/\bUSD\b|\$/.test(text)) curr = 'USD';
-      else if (/\bSGD\b|S\$/.test(text)) curr = 'SGD';
-      else if (/\bAED\b/.test(text)) curr = 'AED';
-      else if (/\bEUR\b|€/.test(text)) curr = 'EUR';
-      else if (/\bGBP\b|£/.test(text)) curr = 'GBP';
-      else if (/\bINR\b|Rs\.?|₹/i.test(text)) curr = 'INR';
+      if (/\bUSD\b|\$(?!\s*[\d,.]+\s*SGD)/i.test(clean)) curr = 'USD';
+      else if (/\bSGD\b|S\$/i.test(clean)) curr = 'SGD';
+      else if (/\bAED\b|\bDHS?\b/i.test(clean)) curr = 'AED';
+      else if (/\bEUR\b|€/i.test(clean)) curr = 'EUR';
+      else if (/\bGBP\b|£/i.test(clean)) curr = 'GBP';
+      else if (/\bINR\b|\b[RE]s\.?\b|₹/i.test(clean)) curr = 'INR';
+
+      // Normalize OCR digit confusions inside price-like tokens (e.g. "S54@.08" -> not blind, only after total keywords)
+      const fixNumToken = raw => raw
+        .replace(/[Oo@]/g, '0')
+        .replace(/[Il|!]/g, '1')
+        .replace(/[Ss]/g, '5')
+        .replace(/[Bb]/g, '8')
+        .replace(/,/g, '')
+        .replace(/\s+/g, '');
+
+      const extractNumsFromLine = (line, fuzzy = false) => {
+        const pat = fuzzy
+          ? /[0-9Oo@Il|!SsBb][0-9Oo@Il|!SsBb,\s]{0,10}(?:\.[0-9Oo@Il|!SsBb]{1,2})?/g
+          : /[\d,]+(?:\.\d{1,2})?/g;
+        const ms = line.match(pat);
+        if (!ms) return [];
+        const out = [];
+        for (const m of ms) {
+          const norm = fuzzy ? fixNumToken(m) : m.replace(/,/g, '');
+          if (!/^\d+(?:\.\d{1,2})?$/.test(norm)) continue;
+          // Skip phone-like or invoice ID integers >= 100000 without decimals
+          const hasDec = norm.includes('.');
+          const val = parseFloat(norm);
+          if (isNaN(val) || val <= 0 || val >= 10000000) continue;
+          if (!hasDec && val >= 100000) continue;
+          out.push({ val, hasDec });
+        }
+        return out;
+      };
+
+      const totalKeywordRe = /(grand\s*total|net\s*payable|net\s*total|total\s*payable|amount\s*payable|amount\s*due|total\s*amount|bill\s*amount|balance\s*due|to\s*pay|\bt[o0]tal\b)/i;
+      const subtotalRe = /sub\s*[-]?\s*t[o0]tal/i;
 
       let amount = 0;
-      const totalLine = lines.find(l => /(grand\s*total|net\s*payable|amount\s*due|total\s*amount|total\s*payable|\btotal\b)/i.test(l) && /\d/.test(l));
-      const extractNum = line => {
-        const ms = line.match(/[\d,]+(?:\.\d{1,2})?/g);
-        if (!ms) return 0;
-        const nums = ms.map(x => parseFloat(x.replace(/,/g, ''))).filter(n => !isNaN(n) && n > 0 && n < 10000000);
-        return nums.length ? Math.max(...nums) : 0;
-      };
-      if (totalLine) amount = extractNum(totalLine);
-      if (!amount) {
-        const curM = text.match(/(?:INR|Rs\.?|₹|\$|S\$|AED|EUR|GBP)\s*([\d,]+(?:\.\d{1,2})?)/i);
-        if (curM) amount = parseFloat(curM[1].replace(/,/g, ''));
+      const strongTotalLines = lines.filter(l => totalKeywordRe.test(l) && !subtotalRe.test(l));
+      for (let i = strongTotalLines.length - 1; i >= 0 && !amount; i--) {
+        const line = strongTotalLines[i];
+        const strict = extractNumsFromLine(line, false);
+        const decStrict = strict.filter(x => x.hasDec);
+        if (decStrict.length) amount = decStrict[decStrict.length - 1].val;
+        else if (strict.length) amount = strict[strict.length - 1].val;
+        else {
+          // Only fall back to fuzzy token cleanup on lines after a total keyword
+          const tail = line.replace(/.*?total|.*?payable|.*?due|.*?pay/i, '');
+          const fuzzy = extractNumsFromLine(tail, true).filter(x => x.hasDec);
+          if (fuzzy.length) amount = fuzzy[fuzzy.length - 1].val;
+        }
       }
       if (!amount) {
-        const allNums = lines.map(extractNum).filter(n => n > 0);
-        if (allNums.length) amount = Math.max(...allNums);
+        const curMatches = [...clean.matchAll(/(?:INR|[RE]s\.?|₹|S\$|\$|AED|EUR|GBP|€|£)\s*([\d,]+(?:\.\d{1,2})?)/gi)];
+        const curVals = curMatches.map(m => parseFloat(m[1].replace(/,/g, ''))).filter(n => !isNaN(n) && n > 0 && n < 10000000);
+        if (curVals.length) amount = Math.max(...curVals);
+      }
+      if (!amount) {
+        const decVals = [];
+        for (const l of lines) {
+          if (/gst|cgst|sgst|igst|tax|vat|qty|date|phone|tel|gstin/i.test(l)) continue;
+          for (const x of extractNumsFromLine(l, false)) {
+            if (x.hasDec) decVals.push(x.val);
+          }
+        }
+        if (decVals.length) amount = Math.max(...decVals);
       }
 
-      // Date extraction
-      let date = '2026-12-29';
-      const iso = text.match(/(\d{4}-\d{2}-\d{2})/);
-      const dmy = text.match(/(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
-      if (iso) date = iso[1];
-      else if (dmy) date = `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+      // Date extraction (ISO, DD/MM/YYYY, DD/MM/YY, DD Mon YYYY)
+      let date = todayISO();
+      const months = { jan:'01', feb:'02', mar:'03', apr:'04', may:'05', jun:'06', jul:'07', aug:'08', sep:'09', oct:'10', nov:'11', dec:'12' };
+      const iso = clean.match(/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+      const dmy = clean.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/);
+      const dMonY = clean.match(/\b(\d{1,2})[\s\-,]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-,]+(\d{2,4})\b/i);
+      const validDate = (y, m, d) => y >= 2000 && y <= 2035 && m >= 1 && m <= 12 && d >= 1 && d <= 31;
+      const p2 = n => String(n).padStart(2, '0');
+      if (iso && validDate(+iso[1], +iso[2], +iso[3])) {
+        date = `${iso[1]}-${p2(+iso[2])}-${p2(+iso[3])}`;
+      } else if (dMonY) {
+        const y = dMonY[3].length === 2 ? 2000 + +dMonY[3] : +dMonY[3];
+        const m = +months[dMonY[2].toLowerCase().slice(0, 3)];
+        const d = +dMonY[1];
+        if (validDate(y, m, d)) date = `${y}-${p2(m)}-${p2(d)}`;
+      } else if (dmy) {
+        const y = dmy[3].length === 2 ? 2000 + +dmy[3] : +dmy[3];
+        let d = +dmy[1], m = +dmy[2];
+        if (m > 12 && d <= 12) { const tmp = d; d = m; m = tmp; }
+        if (validDate(y, m, d)) date = `${y}-${p2(m)}-${p2(d)}`;
+      }
 
-      // Smart Doc Type & Routing
-      const low = (text || '').toLowerCase();
+      const low = clean.toLowerCase();
       const docType = /warranty|guarantee/.test(low) ? 'Warranty' : /invoice|gstin|tax invoice/.test(low) ? 'Invoice' : 'Receipt';
+      return { merchant, amount, curr, date, docType, clean, lines };
+    }
+
+    function parseOCRReceiptText(text) {
+      const rawEl = document.getElementById('ocr-raw-text');
+      if (rawEl && rawEl.value.trim() !== (text || '').trim()) rawEl.value = (text || '').trim();
+      const parsed = extractReceiptFields(text);
+      const low = parsed.clean.toLowerCase();
+
       const bEl = document.getElementById('ocr-bucket');
       const cEl = document.getElementById('ocr-category');
       if (/tile|kajaria|granite|marble|furniture|sofa|hettich|laminate|hardware|ply/.test(low)) {
-        bEl.value = 'fund_reno'; bEl.onchange();
+        if (getFund('fund_reno')) { bEl.value = 'fund_reno'; bEl.onchange(); }
         if (/tile|kajaria|granite|marble/.test(low)) cEl.value = 'Tile & Flooring';
         else if (/furniture|sofa/.test(low)) cEl.value = 'Furniture';
         else if (/hettich|laminate|hardware|ply/.test(low)) cEl.value = 'Laminates & Hardware';
       } else if (/school|tuition|nps|bus|textbook|uniform/.test(low)) {
-        bEl.value = 'fund_edu'; bEl.onchange();
+        if (getFund('fund_edu')) { bEl.value = 'fund_edu'; bEl.onchange(); }
         if (/tuition|fee/.test(low)) cEl.value = 'Tuition Fees';
         else if (/bus/.test(low)) cEl.value = 'School Bus';
         else if (/book/.test(low)) cEl.value = 'Books & Supplies';
-      } else if (/coffee|cafe|restaurant|dining|zomato|swiggy|food/.test(low)) {
+      } else if (/starbucks|coffee|cafe|bakery|pizza|burger|kfc|mcdonald|restaurant|dining|zomato|swiggy|latte|food|hotel/.test(low)) {
         bEl.value = 'REGULAR'; bEl.onchange(); cEl.value = 'Dining';
-      } else if (/grocery|blinkit|bigbasket|mart|supermarket/.test(low)) {
+      } else if (/grocery|blinkit|bigbasket|zepto|instamart|dmart|mart|supermarket/.test(low)) {
         bEl.value = 'REGULAR'; bEl.onchange(); cEl.value = 'Groceries';
-      } else if (/bescom|electric|broadband|water|utility/.test(low)) {
+      } else if (/bescom|electric|broadband|airtel|jio|water|utility/.test(low)) {
         bEl.value = 'REGULAR'; bEl.onchange(); cEl.value = 'Utilities';
-      } else if (/fuel|petrol|diesel|hpcl|shell|uber|ola/.test(low)) {
+      } else if (/fuel|petrol|diesel|hpcl|iocl|bpcl|shell|uber|ola|rapido/.test(low)) {
         bEl.value = 'REGULAR'; bEl.onchange(); cEl.value = 'Fuel & Commute';
       }
 
-      if (merchant) document.getElementById('ocr-merchant').value = merchant;
-      if (amount) document.getElementById('ocr-amount').value = amount;
-      document.getElementById('ocr-currency').value = curr;
-      document.getElementById('ocr-date').value = date;
-      document.getElementById('ocr-doc-type').value = docType;
+      if (parsed.merchant) document.getElementById('ocr-merchant').value = parsed.merchant;
+      if (parsed.amount) document.getElementById('ocr-amount').value = parsed.amount;
+      document.getElementById('ocr-currency').value = parsed.curr;
+      document.getElementById('ocr-date').value = parsed.date;
+      document.getElementById('ocr-doc-type').value = parsed.docType;
+      return parsed;
+    }
+
+    async function getScannerOcrWorker(onProgress) {
+      if (scannerOcrWorker) return scannerOcrWorker;
+      scannerOcrWorker = await window.Tesseract.createWorker('eng', 1, {
+        logger: m => onProgress && onProgress(m)
+      });
+      return scannerOcrWorker;
+    }
+
+    async function recognizeCanvasPass(worker, canvas, psm) {
+      await worker.setParameters({
+        tessedit_pageseg_mode: psm,
+        preserve_interword_spaces: '1'
+      });
+      const res = await worker.recognize(canvas);
+      const data = (res && res.data) ? res.data : {};
+      const text = data.text || '';
+      const conf = Number(data.confidence) || 0;
+      const parsed = extractReceiptFields(text);
+      const score = conf + (parsed.amount ? 35 : 0) + (parsed.merchant ? 15 : 0) + Math.min(20, text.trim().length / 8);
+      return { text, conf, parsed, score };
+    }
+
+    function updateConfidenceBadge(conf, hasAmount) {
+      const badge = document.getElementById('scanner-confidence-badge');
+      if (!badge) return;
+      if (conf <= 0) { badge.classList.add('hidden'); return; }
+      badge.classList.remove('hidden');
+      const pct = Math.round(conf);
+      if (pct >= 72 && hasAmount) {
+        badge.textContent = `${pct}% match`;
+        badge.className = 'px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold';
+      } else if (pct >= 50) {
+        badge.textContent = `${pct}% check`;
+        badge.className = 'px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold';
+      } else {
+        badge.textContent = `${pct}% low`;
+        badge.className = 'px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[9px] font-bold';
+      }
+    }
+
+    function scheduleScannerOCR(delay = 220) {
+      clearTimeout(scannerOcrTimer);
+      scannerOcrTimer = setTimeout(() => {
+        if (scannerSourceImg) runScannerOCR();
+      }, delay);
     }
 
     async function runScannerOCR() {
-      if (scannerOcrRunning) return;
-      if (!scannerSourceImg) return toast('Load or capture a document first.', 'warn');
+      if (!scannerSourceImg) return;
+      if (scannerOcrRunning) { scannerOcrPending = true; return; }
       const statusEl = document.getElementById('scanner-ocr-status');
       const progWrap = document.getElementById('scanner-ocr-progress-wrap');
       const progBar = document.getElementById('scanner-ocr-progress-bar');
 
-      if (scannerSampleText) {
-        progWrap.classList.remove('hidden');
-        progBar.style.width = '100%';
-        statusEl.textContent = 'Extracted locally in <0.1s ✓ — verify fields below.';
-        parseOCRReceiptText(scannerSampleText);
-        return;
-      }
-
-      if (!window.Tesseract || typeof window.Tesseract.recognize !== 'function') {
+      if (!window.Tesseract || typeof window.Tesseract.createWorker !== 'function') {
         progWrap.classList.add('hidden');
-        statusEl.textContent = 'OCR engine unavailable offline — paste receipt text below or fill fields manually.';
+        statusEl.textContent = 'OCR unavailable offline — enter fields manually or paste receipt text.';
         return;
       }
 
       scannerOcrRunning = true;
+      scannerOcrPending = false;
       progWrap.classList.remove('hidden');
       progBar.style.width = '8%';
-      statusEl.textContent = 'Preparing image for OCR…';
+      statusEl.textContent = 'Enhancing receipt & reading text…';
+      let activePass = 1;
       try {
-        const ocrCanvas = buildOcrPreparedCanvas();
-        const dataUrl = ocrCanvas.toDataURL('image/png');
-        const res = await window.Tesseract.recognize(dataUrl, 'eng', {
-          logger: m => {
-            if (m.status === 'recognizing text') {
-              const pct = Math.max(15, Math.round((m.progress || 0) * 100));
-              progBar.style.width = `${pct}%`;
-              statusEl.textContent = `Reading document… ${pct}%`;
-            } else if (m.status && m.status.includes('loading')) {
-              statusEl.textContent = 'Loading OCR language pack…';
-              progBar.style.width = '12%';
-            }
+        const worker = await getScannerOcrWorker(m => {
+          if (m.status === 'recognizing text') {
+            const basePct = activePass === 1 ? 15 : 60;
+            const span = activePass === 1 ? 45 : 35;
+            const pct = Math.min(95, Math.round(basePct + (m.progress || 0) * span));
+            progBar.style.width = `${pct}%`;
+            statusEl.textContent = activePass === 1 ? `Reading receipt… ${pct}%` : `Double-checking unclear text… ${pct}%`;
+          } else if (m.status && m.status.includes('loading')) {
+            statusEl.textContent = 'Loading OCR engine (first scan only)…';
+            progBar.style.width = '12%';
           }
         });
-        const txt = (res && res.data && res.data.text) ? res.data.text : '';
+
+        // Upscale smaller live camera captures to ~1600px max side so small fonts stay crisp for LSTM
+        const pass1Canvas = buildBaseScannerCanvas(1600);
+        if (scannerFilter === 'gray') {
+          applyPercentileGrayNorm(pass1Canvas, scannerContrastAdj);
+        } else if (scannerFilter === 'original') {
+          if (scannerContrastAdj !== 0) applyPercentileGrayNorm(pass1Canvas, scannerContrastAdj);
+        } else {
+          applyAdaptiveDocumentClean(pass1Canvas, scannerContrastAdj);
+        }
+        const isTall = pass1Canvas.height > pass1Canvas.width * 1.35;
+        let best = await recognizeCanvasPass(worker, pass1Canvas, isTall ? '4' : '6');
+
+        // Automatic second pass if result is empty, low confidence, or missed the total amount
+        if (!best.text.trim() || best.conf < 65 || !best.parsed.amount) {
+          activePass = 2;
+          const pass2Canvas = buildBaseScannerCanvas(1600);
+          applyPercentileGrayNorm(pass2Canvas, 15);
+          const alt = await recognizeCanvasPass(worker, pass2Canvas, isTall ? '6' : '4');
+          if (alt.score > best.score) best = alt;
+        }
+
         progBar.style.width = '100%';
-        parseOCRReceiptText(txt);
-        statusEl.textContent = txt.trim()
-          ? 'OCR complete — verify extracted fields & click Apply ✓'
-          : 'No clear text detected — adjust Contrast/Trim or paste text below.';
+        const parsed = parseOCRReceiptText(best.text);
+        updateConfidenceBadge(best.conf, !!parsed.amount);
+
+        if (!best.text.trim()) {
+          statusEl.textContent = 'No text detected — move closer, add light, or tap ↻ if rotated.';
+        } else if (!parsed.amount) {
+          statusEl.textContent = 'Text read, but total was unclear — tap ↻ if sideways or enter amount below.';
+        } else if (best.conf >= 70) {
+          statusEl.textContent = 'Details extracted — verify and tap Save Expense.';
+        } else {
+          statusEl.textContent = 'Some characters may be faint — double-check amount & merchant before saving.';
+        }
       } catch (err) {
+        await terminateScannerWorker();
         progWrap.classList.add('hidden');
-        statusEl.textContent = 'Browser blocked OCR worker or offline — paste receipt text below or fill fields manually.';
+        const detail = err && (err.message || err.name) ? ` (${err.message || err.name})` : '';
+        statusEl.textContent = `Could not run OCR${detail} — enter fields manually or paste receipt text.`;
+        console.warn('OCR error:', err);
       } finally {
         scannerOcrRunning = false;
+        if (scannerOcrPending) {
+          scannerOcrPending = false;
+          runScannerOCR();
+        }
       }
-    }
-
-    function loadSampleReceipt(kind) {
-      stopScannerCamera();
-      const lines = kind === 'tile'
-        ? [
-            'TAX INVOICE',
-            'KAJARIA TILES GALLERY',
-            'Whitefield Main Rd, Bangalore',
-            'GSTIN: 29AABCK1234F1Z2',
-            'Date: 29-12-2026',
-            '------------------------------',
-            'Vitrified Floor Tiles   14,200.00',
-            'GST 18%                  2,556.00',
-            '------------------------------',
-            'GRAND TOTAL: INR 16,756.00',
-            '10-Year Structural Warranty'
-          ]
-        : [
-            'RECEIPT',
-            'THIRD WAVE COFFEE',
-            'Indiranagar, Bangalore',
-            'Date: 29-12-2026',
-            '------------------------------',
-            '2x Cold Brew               520.00',
-            '1x Sourdough Toast         310.00',
-            'GST 5%                      41.50',
-            '------------------------------',
-            'TOTAL: Rs. 871.50',
-            'Thank you for visiting!'
-          ];
-
-      const off = document.createElement('canvas');
-      off.width = 460; off.height = 420;
-      const c = off.getContext('2d');
-      c.fillStyle = '#d6d3d1';
-      c.fillRect(0, 0, off.width, off.height);
-      c.fillStyle = '#fafaf9';
-      c.fillRect(28, 24, 404, 372);
-      c.fillStyle = '#1c1917';
-      lines.forEach((line, idx) => {
-        c.font = (idx === 1 || line.includes('TOTAL')) ? 'bold 17px monospace' : '15px monospace';
-        c.fillText(line, 48, 62 + idx * 29);
-      });
-      scannerSourceImg = off;
-      scannerRotation = 0;
-      scannerTrimPct = 0.05;
-      scannerContrastAdj = 0;
-      scannerSampleText = lines.join('\n');
-      syncScannerSliders();
-      renderScannerCanvas();
-      runScannerOCR();
     }
 
     function fmt(val, code = state.baseCurrency) {
@@ -2509,50 +2730,43 @@
         state.gdriveDefault = e.target.checked; saveState();
       });
       document.getElementById('header-scan-btn').addEventListener('click', () => openScannerModal('new_expense'));
-      document.getElementById('open-scanner-from-add-btn').addEventListener('click', () => openScannerModal('new_expense'));
+      document.getElementById('open-scanner-from-add-btn').addEventListener('click', () => openScannerModal('add_form'));
       document.getElementById('open-scanner-from-docs-btn').addEventListener('click', () => openScannerModal('existing_docs'));
       document.getElementById('scanner-close-btn').addEventListener('click', () => { stopScannerCamera(); document.getElementById('modal-scanner').classList.add('hidden'); });
-      document.getElementById('scanner-sample-tile-btn').addEventListener('click', () => loadSampleReceipt('tile'));
-      document.getElementById('scanner-sample-cafe-btn').addEventListener('click', () => loadSampleReceipt('cafe'));
-      document.getElementById('scanner-run-ocr-btn').addEventListener('click', runScannerOCR);
-      document.getElementById('scanner-parse-text-btn').addEventListener('click', () => {
-        const txt = document.getElementById('ocr-raw-text').value;
-        if (!txt.trim()) return toast('Paste some receipt text first.', 'warn');
-        parseOCRReceiptText(txt);
-        document.getElementById('scanner-ocr-status').textContent = 'Parsed pasted receipt text ✓ — verify fields below.';
+      document.getElementById('ocr-raw-text').addEventListener('input', e => {
+        clearTimeout(scannerParseTimer);
+        const val = e.target.value;
+        scannerParseTimer = setTimeout(() => {
+          if (!val.trim()) return;
+          parseOCRReceiptText(val);
+          document.getElementById('scanner-ocr-status').textContent = 'Fields updated from text — verify and save.';
+        }, 250);
       });
       document.getElementById('scanner-rotate-btn').addEventListener('click', () => {
-        if (!scannerSourceImg) return toast('Load or capture a document first.', 'warn');
+        if (!scannerSourceImg) return;
         scannerRotation = (scannerRotation + 90) % 360;
         renderScannerCanvas();
-      });
-      document.getElementById('scanner-crop-btn').addEventListener('click', () => {
-        if (!scannerSourceImg) return toast('Load or capture a document first.', 'warn');
-        scannerTrimPct = scannerTrimPct > 0 ? 0 : 0.06;
-        syncScannerSliders();
-        renderScannerCanvas();
-        toast(scannerTrimPct > 0 ? 'Auto-trimmed receipt borders.' : 'Reset crop.');
+        scheduleScannerOCR(120);
       });
       document.getElementById('scanner-trim-range').addEventListener('input', e => {
         scannerTrimPct = (parseInt(e.target.value, 10) || 0) / 100;
         document.getElementById('scanner-trim-val').textContent = `${e.target.value}%`;
         renderScannerCanvas();
+        scheduleScannerOCR(350);
       });
       document.getElementById('scanner-contrast-range').addEventListener('input', e => {
         scannerContrastAdj = parseInt(e.target.value, 10) || 0;
         document.getElementById('scanner-contrast-val').textContent = `${scannerContrastAdj > 0 ? '+' : ''}${scannerContrastAdj}`;
         renderScannerCanvas();
+        scheduleScannerOCR(350);
       });
 
       document.querySelectorAll('.scan-filter-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           scannerFilter = btn.dataset.filter;
-          document.querySelectorAll('.scan-filter-btn').forEach(b => {
-            b.className = b.dataset.filter === scannerFilter
-              ? 'scan-filter-btn px-2 py-1 rounded-md bg-slate-900 text-white text-[10px] font-bold'
-              : 'scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold';
-          });
+          syncScannerFilterButtons();
           renderScannerCanvas();
+          scheduleScannerOCR(180);
         });
       });
 
@@ -2563,11 +2777,13 @@
         if (!vid.videoWidth || !vid.videoHeight || vid.readyState < 2) {
           return toast('Camera still starting — try again in a second.', 'warn');
         }
-        scannerSourceImg = normalizeImageToCanvas(vid, 1400);
-        scannerSampleText = null;
+        scannerSourceImg = normalizeImageToCanvas(vid, 1800);
         scannerRotation = 0; scannerTrimPct = 0; scannerContrastAdj = 0;
+        scannerFilter = 'bw';
+        syncScannerFilterButtons();
         syncScannerSliders();
         stopScannerCamera();
+        setScannerPostCaptureUI(true);
         renderScannerCanvas();
         runScannerOCR();
       });
@@ -2578,7 +2794,16 @@
           document.getElementById('modal-scanner').classList.add('hidden');
         }
       });
-      window.addEventListener('pagehide', stopScannerCamera);
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !document.getElementById('modal-scanner').classList.contains('hidden')) {
+          stopScannerCamera();
+          document.getElementById('modal-scanner').classList.add('hidden');
+        }
+      });
+      window.addEventListener('pagehide', () => {
+        stopScannerCamera();
+        terminateScannerWorker();
+      });
 
       document.getElementById('scanner-cam-file-input').addEventListener('change', e => {
         loadScannerImageFile(e.target.files?.[0]);
@@ -2593,12 +2818,17 @@
       document.getElementById('scanner-apply-btn').addEventListener('click', () => {
         const dataUrl = scannerSourceImg ? document.getElementById('scanner-canvas').toDataURL('image/jpeg', 0.8) : null;
         const docType = document.getElementById('ocr-doc-type').value;
-        const merch = document.getElementById('ocr-merchant').value.trim() || 'Scanned Expense';
-        const safeName = `${merch.replace(/[^A-Za-z0-9]/g, '_').slice(0, 20)}_${docType}.jpg`;
-        stopScannerCamera();
-        document.getElementById('modal-scanner').classList.add('hidden');
+        const merch = document.getElementById('ocr-merchant').value.trim();
+        const amt = Number(document.getElementById('ocr-amount').value);
+        const curr = document.getElementById('ocr-currency').value;
+        const dateVal = document.getElementById('ocr-date').value || todayISO();
+        const bVal = document.getElementById('ocr-bucket').value;
+        const catVal = document.getElementById('ocr-category').value;
+        const safeName = `${(merch || 'Scanned_Expense').replace(/[^A-Za-z0-9]/g, '_').slice(0, 20)}_${docType}.jpg`;
 
         if (scannerReturnTarget === 'existing_docs' && activeDocTarget) {
+          stopScannerCamera();
+          document.getElementById('modal-scanner').classList.add('hidden');
           const obj = activeDocTarget.kind === 'tx'
             ? state.transactions.find(t => t.id === activeDocTarget.id)
             : getFund(activeDocTarget.id);
@@ -2608,7 +2838,7 @@
               id: 'doc_' + Date.now(), name: safeName, type: docType,
               storage: (state.gdriveLinked && state.gdriveDefault) ? 'gdrive' : 'local',
               dataUrl: dataUrl && dataUrl.length < 350000 ? dataUrl : null,
-              isImage: true, addedAt: document.getElementById('ocr-date').value
+              isImage: true, addedAt: dateVal
             });
             saveState(); renderDocsModalList(); renderAll();
             toast(`Scanned & attached ${safeName}.`, 'success');
@@ -2616,23 +2846,53 @@
           return;
         }
 
-        // Open Quick Add Expense with ALL OCR fields pre-filled + enhanced scan attached!
-        document.getElementById('open-add-btn').click();
-        document.getElementById('add-merchant').value = merch;
-        document.getElementById('add-amount').value = document.getElementById('ocr-amount').value || '';
-        document.getElementById('add-currency').value = document.getElementById('ocr-currency').value;
-        document.getElementById('add-date').value = document.getElementById('ocr-date').value;
-        const bVal = document.getElementById('ocr-bucket').value;
-        document.getElementById('add-bucket').value = bVal;
-        document.getElementById('add-bucket').onchange();
-        document.getElementById('add-category').value = document.getElementById('ocr-category').value;
-        updateAddFXPreview();
+        if (scannerReturnTarget === 'add_form') {
+          stopScannerCamera();
+          document.getElementById('modal-scanner').classList.add('hidden');
+          document.getElementById('add-merchant').value = merch || 'Scanned Expense';
+          document.getElementById('add-amount').value = amt || '';
+          document.getElementById('add-currency').value = curr;
+          document.getElementById('add-date').value = dateVal;
+          document.getElementById('add-bucket').value = bVal;
+          document.getElementById('add-bucket').onchange();
+          document.getElementById('add-category').value = catVal;
+          updateAddFXPreview();
+          pendingAddDoc = { name: safeName, type: docType, dataUrl, isImage: true };
+          const st = document.getElementById('add-doc-status');
+          st.textContent = `Scanned: ${safeName} (${docType})`;
+          st.classList.remove('hidden');
+          toast('Receipt details filled in.', 'success');
+          return;
+        }
 
-        pendingAddDoc = { name: safeName, type: docType, dataUrl, isImage: true };
-        const st = document.getElementById('add-doc-status');
-        st.textContent = `Scanned & auto-filled: ${safeName} (${docType})`;
-        st.classList.remove('hidden');
-        toast('Expense auto-filled from scanned document!', 'success');
+        // Direct 1-click Save Expense from header Scan (no redundant second modal!)
+        if (!merch || !amt) {
+          toast('Enter merchant and amount before saving.', 'warn');
+          return;
+        }
+        const tx = {
+          id: 't_' + Date.now(),
+          date: dateVal,
+          merchant: merch,
+          amountINR: toINR(amt, curr),
+          origCurrency: curr,
+          origAmount: amt,
+          fundId: bVal === 'REGULAR' ? null : bVal,
+          category: catVal,
+          docs: dataUrl ? [{
+            id: 'doc_' + Date.now(),
+            name: safeName,
+            type: docType,
+            storage: (state.gdriveLinked && state.gdriveDefault) ? 'gdrive' : 'local',
+            dataUrl: dataUrl.length < 350000 ? dataUrl : null,
+            isImage: true,
+            addedAt: dateVal
+          }] : []
+        };
+        stopScannerCamera();
+        document.getElementById('modal-scanner').classList.add('hidden');
+        if (isSilentDuplicate(tx)) toast('Duplicate prevented silently.', 'warn');
+        else { state.transactions.push(tx); saveState(); renderAll(); toast(`Saved ${fmt(amt, curr)} (${merch}).`, 'success'); }
       });
       document.getElementById('add-doc-file').addEventListener('change', e => { handleDocFileSelection(e.target.files?.[0], 'add'); e.target.value = ''; });
       document.getElementById('docs-upload-input').addEventListener('change', e => { handleDocFileSelection(e.target.files?.[0], 'modal'); e.target.value = ''; });
