@@ -656,13 +656,13 @@
       <!-- Source Controls -->
       <div class="shrink-0 flex flex-wrap items-center gap-1.5">
         <button type="button" id="scanner-start-cam-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold">Live Camera</button>
-        <label class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold cursor-pointer">
+        <label class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 focus-within:ring-2 focus-within:ring-indigo-400 text-white text-[11px] font-semibold cursor-pointer">
           Snap Photo
-          <input id="scanner-cam-file-input" type="file" accept="image/*" capture="environment" class="hidden" />
+          <input id="scanner-cam-file-input" type="file" accept="image/*" capture="environment" class="sr-only" />
         </label>
-        <label class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer">
+        <label class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 focus-within:ring-2 focus-within:ring-slate-400 text-slate-700 text-[11px] font-semibold cursor-pointer">
           Load Image
-          <input id="scanner-file-input" type="file" accept="image/*" class="hidden" />
+          <input id="scanner-file-input" type="file" accept="image/*" class="sr-only" />
         </label>
         <button type="button" id="scanner-sample-tile-btn" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">Sample: Tile Bill</button>
         <button type="button" id="scanner-sample-cafe-btn" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-[11px] font-semibold">Sample: Cafe Receipt</button>
@@ -674,7 +674,7 @@
         <!-- Scanner Preview -->
         <div class="md:col-span-7 flex flex-col gap-2">
           <div id="scanner-stage" class="relative bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center min-h-[220px] max-h-[300px] border border-slate-200">
-            <video id="scanner-video" class="hidden w-full h-full object-contain" autoplay playsinline muted></video>
+            <video id="scanner-video" class="hidden w-full max-h-[300px] object-contain" autoplay playsinline muted></video>
             <canvas id="scanner-canvas" class="max-w-full max-h-[290px] object-contain"></canvas>
             <!-- Viewfinder Corner Guides -->
             <div id="scanner-guides" class="hidden pointer-events-none absolute inset-4">
@@ -1107,6 +1107,7 @@
 
     // ==================== REAL DOCUMENT SCANNER + CLIENT-SIDE OCR ENGINE ====================
     let scannerStream = null;
+    let scannerCamStarting = false;
     let scannerSourceImg = null; // HTMLCanvasElement holding normalized max-1400px un-filtered source
     let scannerFilter = 'bw';
     let scannerRotation = 0;
@@ -1116,13 +1117,32 @@
     let scannerSampleText = null;
     let scannerOcrRunning = false;
 
+    function updateScannerCamButton(mode = 'idle') {
+      const btn = document.getElementById('scanner-start-cam-btn');
+      if (!btn) return;
+      if (mode === 'active') {
+        btn.disabled = false;
+        btn.textContent = 'Stop Camera';
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-700 text-white text-[11px] font-semibold';
+      } else if (mode === 'starting') {
+        btn.disabled = true;
+        btn.textContent = 'Starting…';
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-slate-400 text-white text-[11px] font-semibold cursor-wait';
+      } else {
+        btn.disabled = false;
+        btn.textContent = 'Live Camera';
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold';
+      }
+    }
+
     function stopScannerCamera() {
       if (scannerStream) {
-        scannerStream.getTracks().forEach(t => t.stop());
+        scannerStream.getTracks().forEach(t => { try { t.stop(); } catch {} });
         scannerStream = null;
       }
       const vid = document.getElementById('scanner-video');
       if (vid) {
+        try { vid.pause(); } catch {}
         vid.srcObject = null;
         vid.classList.add('hidden');
       }
@@ -1130,6 +1150,127 @@
       if (cap) cap.classList.add('hidden');
       const guides = document.getElementById('scanner-guides');
       if (guides) guides.classList.add('hidden');
+      if (!scannerSourceImg) {
+        const empty = document.getElementById('scanner-empty-msg');
+        if (empty) empty.classList.remove('hidden');
+      } else {
+        const canvas = document.getElementById('scanner-canvas');
+        if (canvas) canvas.classList.remove('hidden');
+      }
+      updateScannerCamButton('idle');
+    }
+
+    function getCameraErrorMessage(err) {
+      const name = err && err.name ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        return 'Camera permission denied. Allow camera access in your browser site settings (lock/tune icon), then tap Live Camera again — or use Snap Photo.';
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        return 'No camera found on this device. Use Snap Photo or Load Image instead.';
+      }
+      if (name === 'NotReadableError' || name === 'TrackStartError') {
+        return 'Camera is currently in use by another app or tab. Close it and tap Live Camera again.';
+      }
+      if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
+        return 'Requested camera mode is unavailable on this device. Use Snap Photo or Load Image instead.';
+      }
+      if (name === 'SecurityError') {
+        return 'Camera access is blocked by browser or iframe security policy. Open the page directly over HTTPS or use Snap Photo.';
+      }
+      const detail = (err && (err.message || err.name)) ? ` (${err.message || err.name})` : '';
+      return `Could not start camera${detail}. Try Snap Photo or Load Image.`;
+    }
+
+    async function requestScannerStream() {
+      const attempts = [
+        { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
+        { video: { facingMode: 'environment' }, audio: false },
+        { video: true, audio: false }
+      ];
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+          lastErr = err;
+          const retryable = err && (err.name === 'OverconstrainedError' || err.name === 'ConstraintNotSatisfiedError' || err.name === 'NotFoundError' || err.name === 'TypeError');
+          if (!retryable) break;
+        }
+      }
+      throw lastErr;
+    }
+
+    async function startScannerCamera() {
+      if (scannerCamStarting) return;
+      const statusEl = document.getElementById('scanner-ocr-status');
+      if (scannerStream) {
+        stopScannerCamera();
+        statusEl.textContent = 'Camera stopped. Tap Live Camera, Snap Photo, or Load Image.';
+        return;
+      }
+      if (!window.isSecureContext) {
+        statusEl.textContent = 'Live Camera requires HTTPS (or localhost). Open the HTTPS link or tap Snap Photo / Load Image.';
+        toast('Live Camera requires HTTPS — use Snap Photo or Load Image.', 'warn');
+        return;
+      }
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        statusEl.textContent = 'Live Camera API is unavailable in this browser. Tap Snap Photo or Load Image.';
+        toast('Use Snap Photo (native camera) or Load Image here.', 'warn');
+        return;
+      }
+
+      scannerCamStarting = true;
+      updateScannerCamButton('starting');
+      statusEl.textContent = 'Requesting camera permission…';
+      try {
+        const stream = await requestScannerStream();
+        scannerStream = stream;
+        const vid = document.getElementById('scanner-video');
+        // Ensure inline/muted playback properties before attaching stream (iOS Safari requirement)
+        vid.playsInline = true;
+        vid.muted = true;
+        vid.autoplay = true;
+        vid.setAttribute('playsinline', '');
+        vid.setAttribute('muted', '');
+        vid.srcObject = stream;
+
+        // Reveal video BEFORE play() so mobile WebKit decodes frames properly
+        document.getElementById('scanner-canvas').classList.add('hidden');
+        document.getElementById('scanner-empty-msg').classList.add('hidden');
+        vid.classList.remove('hidden');
+
+        await new Promise((resolve) => {
+          if (vid.readyState >= 1 && vid.videoWidth > 0) return resolve();
+          const done = () => {
+            clearTimeout(timer);
+            vid.removeEventListener('loadedmetadata', done);
+            vid.removeEventListener('loadeddata', done);
+            resolve();
+          };
+          const timer = setTimeout(done, 4000);
+          vid.addEventListener('loadedmetadata', done);
+          vid.addEventListener('loadeddata', done);
+        });
+
+        try {
+          await vid.play();
+        } catch (playErr) {
+          console.warn('Video autoplay blocked:', playErr);
+        }
+
+        document.getElementById('scanner-capture-btn').classList.remove('hidden');
+        document.getElementById('scanner-guides').classList.remove('hidden');
+        updateScannerCamButton('active');
+        statusEl.textContent = 'Align receipt inside green corners & tap Capture Frame.';
+      } catch (err) {
+        stopScannerCamera();
+        const msg = getCameraErrorMessage(err);
+        statusEl.textContent = msg;
+        toast(err && err.name ? `Camera error: ${err.name}` : 'Could not start camera.', 'warn');
+        console.warn('Scanner camera error:', err);
+      } finally {
+        scannerCamStarting = false;
+      }
     }
 
     function normalizeImageToCanvas(sourceEl, maxDim = 1400) {
@@ -1148,11 +1289,11 @@
       stopScannerCamera();
       const statusEl = document.getElementById('scanner-ocr-status');
       statusEl.textContent = 'Loading image…';
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
+
+      const handleImageEl = (img, cleanup) => {
         img.onload = () => {
           scannerSourceImg = normalizeImageToCanvas(img, 1400);
+          if (cleanup) cleanup();
           scannerSampleText = null;
           scannerRotation = 0;
           scannerTrimPct = 0;
@@ -1162,9 +1303,24 @@
           runScannerOCR();
         };
         img.onerror = () => {
+          if (cleanup) cleanup();
           statusEl.textContent = 'Could not decode image file. Try a JPG or PNG photo.';
           toast('Unsupported image format.', 'warn');
         };
+      };
+
+      if (window.URL && typeof URL.createObjectURL === 'function') {
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+        handleImageEl(img, () => URL.revokeObjectURL(objectUrl));
+        img.src = objectUrl;
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        handleImageEl(img);
         img.src = reader.result;
       };
       reader.onerror = () => {
@@ -2400,34 +2556,13 @@
         });
       });
 
-      document.getElementById('scanner-start-cam-btn').addEventListener('click', async () => {
-        const statusEl = document.getElementById('scanner-ocr-status');
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          statusEl.textContent = 'Live camera API unavailable here — tap Snap Photo or Load Image.';
-          toast('Use Snap Photo (native camera) or Load Image here.', 'warn');
-          return;
-        }
-        try {
-          stopScannerCamera();
-          scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-          const vid = document.getElementById('scanner-video');
-          vid.srcObject = scannerStream;
-          await vid.play().catch(() => {});
-          vid.classList.remove('hidden');
-          document.getElementById('scanner-canvas').classList.add('hidden');
-          document.getElementById('scanner-empty-msg').classList.add('hidden');
-          document.getElementById('scanner-capture-btn').classList.remove('hidden');
-          document.getElementById('scanner-guides').classList.remove('hidden');
-          statusEl.textContent = 'Align receipt inside green corners & tap Capture Frame.';
-        } catch {
-          statusEl.textContent = 'Camera blocked in this preview — tap Snap Photo or Load Image.';
-          toast('Camera blocked here — use Snap Photo or Load Image.', 'warn');
-        }
-      });
+      document.getElementById('scanner-start-cam-btn').addEventListener('click', startScannerCamera);
 
       document.getElementById('scanner-capture-btn').addEventListener('click', () => {
         const vid = document.getElementById('scanner-video');
-        if (!vid.videoWidth) return toast('Camera still starting — try again in a second.', 'warn');
+        if (!vid.videoWidth || !vid.videoHeight || vid.readyState < 2) {
+          return toast('Camera still starting — try again in a second.', 'warn');
+        }
         scannerSourceImg = normalizeImageToCanvas(vid, 1400);
         scannerSampleText = null;
         scannerRotation = 0; scannerTrimPct = 0; scannerContrastAdj = 0;
@@ -2436,6 +2571,14 @@
         renderScannerCanvas();
         runScannerOCR();
       });
+
+      document.getElementById('modal-scanner').addEventListener('click', e => {
+        if (e.target.id === 'modal-scanner') {
+          stopScannerCamera();
+          document.getElementById('modal-scanner').classList.add('hidden');
+        }
+      });
+      window.addEventListener('pagehide', stopScannerCamera);
 
       document.getElementById('scanner-cam-file-input').addEventListener('change', e => {
         loadScannerImageFile(e.target.files?.[0]);
