@@ -1,0 +1,2570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SplitLedger — Zero-Scroll Personal Expense Manager</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .bento {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 1rem;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 20px -16px rgba(15, 23, 42, 0.08);
+    }
+    .nav-active {
+      background: #0f172a;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+    }
+    .privacy-blur .amt-val {
+      filter: blur(6px);
+      user-select: none;
+      transition: filter 0.2s ease;
+    }
+    .amt-val { transition: filter 0.2s ease; }
+
+    /* iOS-inspired Floating Liquid Glass Dock */
+    .liquid-glass-dock {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.72), rgba(248, 250, 252, 0.56));
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow:
+        0 10px 30px -6px rgba(15, 23, 42, 0.18),
+        0 2px 6px rgba(15, 23, 42, 0.06),
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+    }
+    .liquid-glass-dock .nav-btn.nav-active {
+      background: rgba(15, 23, 42, 0.88);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+
+    /* Horizontal Snap Chart Carousel */
+    .chart-carousel {
+      display: flex;
+      gap: 0.75rem;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 4px;
+    }
+    .chart-tile {
+      flex: 0 0 86%;
+      scroll-snap-align: start;
+    }
+    @media (min-width: 768px) {
+      .chart-tile { flex: 0 0 46%; }
+    }
+    @media (min-width: 1280px) {
+      .chart-tile { flex: 0 0 44%; }
+    }
+    .fade-in { animation: fadeIn 0.18s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+
+  <!-- ==================== SLIM HEADER (52px) ==================== -->
+  <header class="shrink-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-5 h-13 py-2 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="wallet-cards" class="w-4 h-4"></i>
+        </div>
+        <span class="font-bold text-slate-900 text-sm tracking-tight truncate">SplitLedger</span>
+        <span id="header-mode-pill" class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Offline
+        </span>
+      </div>
+
+
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="header-curr-btn" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold">
+          <i data-lucide="globe" class="w-3.5 h-3.5 text-indigo-600"></i>
+          <span id="header-curr-code">INR</span>
+        </button>
+        <button type="button" id="header-scan-btn" class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition" title="Scan receipt or bill & auto-fill expense">
+          <i data-lucide="scan-line" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Scan</span>
+        </button>
+        <button type="button" id="open-add-btn" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1 shadow-sm transition">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE (FLEX-1, ZERO PAGE SCROLL ON DESKTOP) ==================== -->
+  <main class="flex-1 min-h-0 max-w-7xl w-full mx-auto px-4 sm:px-5 py-3 pb-24 flex flex-col">
+
+    <!-- ==================== TAB 1: OVERVIEW (OPTION 3 RIBBON + HORIZONTAL CHART TILES + PINNED LIST) ==================== -->
+    <section id="tab-overview" class="tab-panel fade-in flex-1 min-h-0 flex flex-col gap-3">
+
+      <!-- OPTION 3: SLIM ONE-GLANCE KPI & ROLL-IN RIBBON (~60px) -->
+      <div class="shrink-0 rounded-2xl bg-slate-900 text-white px-4 py-2.5 shadow-md flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-4 sm:gap-5">
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold flex items-center gap-1.5">
+              <span>Monthly</span>
+              <select id="month-select" class="bg-white/10 text-white border border-white/15 rounded px-1 py-0.2 text-[9px] font-semibold focus:outline-none">
+                <option value="2026-12" class="text-slate-900">Dec 26</option>
+                <option value="2026-11" class="text-slate-900">Nov 26</option>
+                <option value="2026-10" class="text-slate-900">Oct 26</option>
+                <option value="ALL" class="text-slate-900">Q4</option>
+              </select>
+            </div>
+            <div id="kpi-monthly" class="amt-val text-lg sm:text-xl font-bold leading-tight">₹0</div>
+          </div>
+          <div class="h-7 w-px bg-white/15 hidden sm:block"></div>
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-slate-500 font-semibold">Funds Total</div>
+            <div id="kpi-funds" class="amt-val text-base sm:text-lg font-bold text-emerald-400 leading-tight">₹0</div>
+          </div>
+          <div class="h-7 w-px bg-white/15 hidden sm:block"></div>
+          <div class="hidden sm:block">
+            <div class="text-[9px] uppercase tracking-wider text-slate-500 font-semibold">Combined</div>
+            <div id="kpi-combined" class="amt-val text-base sm:text-lg font-bold leading-tight">₹0</div>
+          </div>
+          <div class="h-7 w-px bg-white/15 hidden md:block"></div>
+          <div class="hidden md:block">
+            <div class="text-[9px] uppercase tracking-wider text-slate-500 font-semibold">Travel FX</div>
+            <div id="kpi-travel" class="amt-val text-base sm:text-lg font-bold text-indigo-300 leading-tight">₹0</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div id="ribbon-rollin-pills" class="flex flex-wrap items-center gap-1.5"></div>
+          <button type="button" id="privacy-eye-btn" class="ml-1 w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 hover:text-white transition" title="Blur amounts in public">
+            <i data-lucide="eye" class="w-3.5 h-3.5" id="privacy-eye-icon"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- HORIZONTAL CAROUSEL JUMP PILLS -->
+      <div class="shrink-0 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 overflow-x-auto">
+          <button type="button" data-jump="tile-cats" class="jump-pill px-2.5 py-1 rounded-full bg-slate-900 text-white text-[11px] font-semibold whitespace-nowrap">Categories</button>
+          <button type="button" data-jump="tile-buckets" class="jump-pill px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-[11px] font-semibold whitespace-nowrap">Buckets</button>
+          <button type="button" data-jump="tile-fund-items" class="jump-pill px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-[11px] font-semibold whitespace-nowrap">Fund Items</button>
+          <button type="button" data-jump="tile-trend" class="jump-pill px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-[11px] font-semibold whitespace-nowrap">3-Mo Trend</button>
+        </div>
+        <div class="hidden sm:flex items-center gap-1 text-[10px] font-semibold text-slate-500">
+          <span>Swipe / scroll tiles →</span>
+          <button type="button" id="scroll-left-btn" class="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center">‹</button>
+          <button type="button" id="scroll-right-btn" class="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center">›</button>
+        </div>
+      </div>
+
+      <!-- HORIZONTAL SNAP-SCROLL CHART TILES (FIXED HEIGHT) -->
+      <div id="chart-carousel" class="chart-carousel shrink-0">
+        <!-- Tile 1: Regular Categories Bar (Tap to filter!) -->
+        <div id="tile-cats" class="chart-tile bento p-3.5 flex flex-col">
+          <div class="flex items-center justify-between mb-1.5">
+            <div>
+              <h2 class="text-xs font-bold text-slate-900">Regular Monthly Categories</h2>
+              <p class="text-[10px] text-slate-500">Tap any bar to filter list below</p>
+            </div>
+            <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-bold">Bars</span>
+          </div>
+          <div class="relative h-48 w-full">
+            <canvas id="catBarChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Tile 2: Bucket Split Doughnut -->
+        <div id="tile-buckets" class="chart-tile bento p-3.5 flex flex-col">
+          <div class="flex items-center justify-between mb-1.5">
+            <div>
+              <h2 class="text-xs font-bold text-slate-900">Bucket Split</h2>
+              <p class="text-[10px] text-slate-500">Regular living vs dedicated funds</p>
+            </div>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold">Split</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 items-center flex-1">
+            <div class="relative h-44 w-full">
+              <canvas id="bucketDoughnutChart"></canvas>
+            </div>
+            <div id="bucket-legend" class="space-y-1.5 text-[11px]"></div>
+          </div>
+        </div>
+
+        <!-- Tile 3: Active Fund Sub-Items Horizontal Bars -->
+        <div id="tile-fund-items" class="chart-tile bento p-3.5 flex flex-col">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <div>
+              <h2 class="text-xs font-bold text-slate-900">Fund Sub-Categories</h2>
+              <p class="text-[10px] text-slate-500">Tap bar to filter list below</p>
+            </div>
+            <select id="tile-fund-select" class="text-[10px] font-bold border border-slate-200 rounded-lg px-1.5 py-0.5 bg-slate-50"></select>
+          </div>
+          <div class="relative h-48 w-full">
+            <canvas id="fundSubChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Tile 4: 3-Month Trend (Clear Labels & Legend) -->
+        <div id="tile-trend" class="chart-tile bento p-3.5 flex flex-col">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <div>
+              <h2 class="text-xs font-bold text-slate-900">Monthly Spend Trend (Oct–Dec)</h2>
+              <p id="trend-subtitle" class="text-[10px] text-slate-500">Total monthly outflow with exact figures</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="trend-mom-pill" class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[9px] font-bold">MoM</span>
+              <span id="fx-chip" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-bold">FX Cached</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 text-[10px] font-semibold text-slate-500 mb-1">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-600"></span>Regular Living</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>Rolled-In Funds</span>
+          </div>
+          <div class="relative h-44 w-full">
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- COMPACT RECENT EXPENSES CARD (ONLY THIS LIST SCROLLS INTERNALLY!) -->
+      <div class="bento flex-1 min-h-[170px] flex flex-col overflow-hidden">
+        <div class="shrink-0 px-3.5 py-2 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
+          <div class="flex items-center gap-2">
+            <h2 class="text-xs font-bold text-slate-900">Recent Expenses</h2>
+            <span id="active-filter-chip" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+              <span id="active-filter-text"></span>
+              <button type="button" id="clear-filter-btn" class="hover:text-indigo-950 ml-0.5">✕</button>
+            </span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="recent-count-label" class="text-[10px] text-slate-500 font-medium">0 items</span>
+            <button type="button" data-goto="reports" class="goto-btn text-[11px] font-semibold text-indigo-600 hover:text-indigo-700">Full Report →</button>
+          </div>
+        </div>
+        <div class="flex-1 overflow-y-auto px-3.5">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="sticky top-0 bg-white z-10">
+              <tr class="border-b border-slate-100 text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                <th class="py-2 pr-3">Date</th>
+                <th class="py-2 pr-3">Merchant</th>
+                <th class="py-2 pr-3">Bucket / Category</th>
+                <th class="py-2 pr-3 hidden sm:table-cell">Original FX</th>
+                <th class="py-2 pr-3">Docs</th>
+                <th class="py-2 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody id="recent-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: DEDICATED FUNDS (CLEAR SUMMARY + SUB-ITEMS) ==================== -->
+    <section id="tab-funds" class="tab-panel hidden fade-in flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto">
+      <div class="shrink-0 rounded-2xl bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-5">
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-slate-500 font-semibold">Total Spent Across Funds</div>
+            <div id="funds-summary-spent" class="amt-val text-lg font-bold text-white">₹0</div>
+          </div>
+          <div class="h-7 w-px bg-white/15 hidden sm:block"></div>
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-slate-500 font-semibold">Total Remaining Budget</div>
+            <div id="funds-summary-left" class="amt-val text-lg font-bold text-emerald-400">₹0</div>
+          </div>
+          <div class="h-7 w-px bg-white/15 hidden sm:block"></div>
+          <div class="text-xs text-slate-300">
+            <span id="funds-summary-included" class="font-bold text-white">0</span> of <span id="funds-summary-count">2</span> rolled into Monthly Spend
+          </div>
+        </div>
+        <button type="button" id="open-new-fund-btn" class="px-3 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i> New Fund
+        </button>
+      </div>
+      <div id="funds-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 pb-4"></div>
+    </section>
+
+    <!-- ==================== TAB: SMART EXPENSE ANALYSIS & INSIGHTS ==================== -->
+    <section id="tab-insights" class="tab-panel hidden fade-in flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto pb-4">
+      <!-- Hero Summary Ribbon -->
+      <div class="shrink-0 rounded-2xl bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-5">
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-slate-500 font-semibold">Potential Monthly Savings</div>
+            <div id="ins-savings-total" class="amt-val text-lg font-bold text-emerald-400">₹0</div>
+          </div>
+          <div class="h-7 w-px bg-white/15 hidden sm:block"></div>
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-slate-500 font-semibold">Top Budget Eater</div>
+            <div id="ins-top-eater" class="text-sm sm:text-base font-bold text-amber-300">—</div>
+          </div>
+          <div class="h-7 w-px bg-white/15 hidden sm:block"></div>
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-slate-500 font-semibold">Recurring Monthly</div>
+            <div id="ins-recurring-total" class="amt-val text-base font-bold text-indigo-300">₹0</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-[11px] text-slate-300">
+          <span id="ins-pref-count">0 preferences learned</span>
+          <button type="button" id="ins-reset-prefs-btn" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[10px] font-semibold">Reset Memory</button>
+        </div>
+      </div>
+
+      <!-- 2x2 Bento Analysis Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        <!-- Card 1: What's Eating Your Budget -->
+        <div class="bento p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5"><i data-lucide="flame" class="w-4 h-4 text-amber-500"></i> What's Eating Your Budget</h2>
+            <span class="text-[10px] font-semibold text-slate-500">Dec 2026 Living</span>
+          </div>
+          <div id="ins-budget-eaters" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Card 2: Where You Can Save -->
+        <div class="bento p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5"><i data-lucide="trending-down" class="w-4 h-4 text-emerald-600"></i> Where You Can Save</h2>
+            <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">Actionable</span>
+          </div>
+          <div id="ins-save-tips" class="space-y-2"></div>
+        </div>
+
+        <!-- Card 3: Recurring Expenses -->
+        <div class="bento p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5"><i data-lucide="repeat" class="w-4 h-4 text-indigo-600"></i> Recurring Expenses Detected</h2>
+            <span class="text-[10px] font-semibold text-slate-500">Auto-detected</span>
+          </div>
+          <div id="ins-recurring-list" class="space-y-2"></div>
+        </div>
+
+        <!-- Card 4: Unwanted / Discretionary Watchlist (with Like / Dislike Memory) -->
+        <div class="bento p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5"><i data-lucide="thumbs-up" class="w-4 h-4 text-rose-500"></i> Unwanted Spend Check</h2>
+            <span class="text-[10px] text-slate-500">👍 Correct · 👎 Don't flag again</span>
+          </div>
+          <div id="ins-unwanted-list" class="space-y-2"></div>
+          <div id="ins-liked-box" class="hidden pt-2 border-t border-slate-100">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Dismissed — Won't Flag Again (👎)</div>
+            <div id="ins-liked-chips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: REPORTS ==================== -->
+    <section id="tab-reports" class="tab-panel hidden fade-in flex-1 min-h-0 flex flex-col gap-3">
+      <div class="shrink-0 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 class="text-base font-bold text-slate-900">Reports</h1>
+          <p class="text-xs text-slate-500">Slice regular categories, funds, or overseas travel spend with inbuilt silent deduplication.</p>
+        </div>
+        <button type="button" id="export-csv-btn" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+        </button>
+      </div>
+
+      <div class="shrink-0 bento p-3 space-y-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          <select id="report-date-preset" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold bg-white">
+            <option value="ALL">All Time</option>
+            <option value="TODAY">Today (28 Dec)</option>
+            <option value="YESTERDAY">Yesterday (27 Dec)</option>
+            <option value="LAST_7">Last 7 Days</option>
+            <option value="LAST_30">Last 30 Days</option>
+            <option value="THIS_MONTH" selected>This Month (Dec 2026)</option>
+            <option value="LAST_MONTH">Last Month (Nov 2026)</option>
+            <option value="THIS_QUARTER">This Quarter (Q4 2026)</option>
+            <option value="THIS_YEAR">This Year (2026)</option>
+            <option value="CUSTOM">Custom Date Range…</option>
+          </select>
+          <select id="report-scope" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold bg-white"></select>
+          <select id="report-category" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold bg-white"></select>
+          <input id="report-search" type="text" placeholder="Search merchant..." class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs" />
+          <div class="flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+            <span class="text-slate-500 font-medium">Total</span>
+            <span id="report-total" class="amt-val font-bold text-slate-900">₹0</span>
+          </div>
+        </div>
+        <div id="report-custom-range" class="hidden flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+          <span class="font-semibold text-slate-500">Custom Range:</span>
+          <label class="flex items-center gap-1.5 text-slate-600">From <input id="report-date-from" type="date" value="2026-10-01" class="rounded-lg border border-slate-200 px-2 py-1 text-xs bg-white" /></label>
+          <label class="flex items-center gap-1.5 text-slate-600">To <input id="report-date-to" type="date" value="2026-12-28" class="rounded-lg border border-slate-200 px-2 py-1 text-xs bg-white" /></label>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span id="report-date-summary">Showing Dec 2026</span>
+          <button type="button" id="report-reset-btn" class="text-indigo-600 hover:text-indigo-700 font-semibold">Reset Filters</button>
+        </div>
+      </div>
+
+      <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="bento p-3.5 lg:col-span-5 flex flex-col">
+          <h2 class="text-xs font-bold text-slate-900 mb-2">Category Breakdown</h2>
+          <div class="relative flex-1 min-h-[200px] w-full">
+            <canvas id="reportBarChart"></canvas>
+          </div>
+        </div>
+        <div class="bento p-3 lg:col-span-7 overflow-y-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="sticky top-0 bg-white">
+              <tr class="border-b border-slate-200 text-[10px] uppercase text-slate-500 font-semibold">
+                <th class="py-2 pr-3">Date</th>
+                <th class="py-2 pr-3">Merchant</th>
+                <th class="py-2 pr-3">Bucket</th>
+                <th class="py-2 pr-3">Category</th>
+                <th class="py-2 pr-3">Docs</th>
+                <th class="py-2 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody id="report-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: SETTINGS (2x2 COMPACT GRID) ==================== -->
+    <section id="tab-settings" class="tab-panel hidden fade-in flex-1 min-h-0 overflow-y-auto space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 class="text-base font-bold text-slate-900">Settings, Sync &amp; Security</h1>
+          <p class="text-xs text-slate-500">One-time currency &amp; auto-detect settings, offline transfer, and security review.</p>
+        </div>
+        <button type="button" id="rerun-onboarding-btn" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
+          Preview One-Time Setup
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        <!-- Base Currency & Live FX -->
+        <div class="bento p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="globe" class="w-4 h-4 text-indigo-600"></i> Base Currency &amp; Live FX</h2>
+            <span id="fx-live-pill" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">Cached</span>
+          </div>
+          <div class="flex gap-2">
+            <select id="settings-currency" class="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold bg-white"></select>
+            <button type="button" id="refresh-fx-btn" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Refresh</button>
+          </div>
+          <div id="fx-rates-preview" class="grid grid-cols-4 gap-2 text-[11px]"></div>
+        </div>
+
+        <!-- Auto-Detect -->
+        <div class="bento p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i> Auto-Detect (One-Time Permission)</h2>
+            <button type="button" id="toggle-autodetect-btn" class="px-2.5 py-1 rounded-full text-[11px] font-bold"></button>
+          </div>
+          <p class="text-xs text-slate-500">Uses best platform method automatically: Android Notification Listener, iOS Shortcuts Bridge, and Gmail OAuth (<code>gmail.readonly</code>). Silent deduplication is always on.</p>
+          <button type="button" id="simulate-sync-btn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Run Silent Inbox Scan</button>
+        </div>
+
+        <!-- Offline / Multi-Device Sync & Transfer -->
+        <div class="bento p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="laptop-minimal" class="w-4 h-4 text-slate-700"></i> Multi-Device Login &amp; Transfer</h2>
+            <span id="sync-status-pill" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">Offline Local</span>
+          </div>
+          <p class="text-xs text-slate-500">100% offline by default. Sign in optionally for E2EE multi-device sync, or export/restore to move to a new phone.</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="toggle-signin-btn" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold"><span id="signin-btn-text">Enable Multi-Device Login</span></button>
+            <button type="button" id="export-backup-btn" class="px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold">Export Encrypted Vault</button>
+            <label class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold cursor-pointer">
+              Import / Restore <input id="import-backup-input" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+          <div id="sync-device-box" class="hidden p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900">
+            E2EE Sync Active · Pair Code: <code class="font-mono font-bold">SL-8F4A-92C1</code>
+          </div>
+        </div>
+
+        <!-- Google Drive Document Storage -->
+        <div class="bento p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="hard-drive" class="w-4 h-4 text-emerald-600"></i> Google Drive Document Vault</h2>
+            <button type="button" id="toggle-gdrive-btn" class="px-2.5 py-1 rounded-full text-[11px] font-bold"></button>
+          </div>
+          <p class="text-xs text-slate-500">Store scanned receipts, invoices, and warranties directly in your own Google Drive using minimal <code>drive.file</code> scope (app only sees its own <code>/SplitLedger/Docs/</code> folder).</p>
+          <div id="gdrive-folder-box" class="hidden p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-bold">Google Drive Linked</div>
+              <div class="text-[11px] text-emerald-700">Auto-folder: <code class="font-mono">/SplitLedger/Docs/</code></div>
+            </div>
+            <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer">
+              <input id="gdrive-default-chk" type="checkbox" class="rounded text-emerald-600" />
+              <span>Default upload</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Security Review -->
+        <div class="bento p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-indigo-600"></i> Security Review</h2>
+            <button type="button" id="toggle-applock-btn" class="px-2.5 py-1 rounded-full text-[11px] font-bold"></button>
+          </div>
+          <ul class="space-y-1.5 text-xs text-slate-700">
+            <li>• <strong>At-Rest:</strong> SQLCipher AES-256 with keys in iOS Keychain / Android Keystore.</li>
+            <li>• <strong>Sync &amp; Transfer:</strong> Client-side AES-GCM zero-knowledge encryption.</li>
+            <li>• <strong>Minimal Scope:</strong> Read-only Gmail; raw SMS/email text discarded after parsing.</li>
+            <li>• <strong>Zero Trackers:</strong> No third-party analytics SDKs; Face ID / biometric lock on resume.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FLOATING LIQUID GLASS ICON-ONLY DOCK ==================== -->
+  <nav class="liquid-glass-dock fixed bottom-3 left-1/2 -translate-x-1/2 z-40 rounded-full p-1.5 flex items-center gap-1.5" aria-label="Primary Navigation">
+    <button type="button" data-tab="overview" title="Overview" aria-label="Overview" class="nav-btn nav-active w-10 h-10 rounded-full flex items-center justify-center transition">
+      <i data-lucide="layout-grid" class="w-[18px] h-[18px]"></i>
+    </button>
+    <button type="button" data-tab="funds" title="Funds" aria-label="Funds" class="nav-btn text-slate-700 hover:bg-white/70 w-10 h-10 rounded-full flex items-center justify-center transition">
+      <i data-lucide="layers" class="w-[18px] h-[18px]"></i>
+    </button>
+    <button type="button" data-tab="insights" title="Smart Insights" aria-label="Smart Insights" class="nav-btn text-slate-700 hover:bg-white/70 w-10 h-10 rounded-full flex items-center justify-center transition">
+      <i data-lucide="sparkles" class="w-[18px] h-[18px]"></i>
+    </button>
+    <button type="button" data-tab="reports" title="Reports" aria-label="Reports" class="nav-btn text-slate-700 hover:bg-white/70 w-10 h-10 rounded-full flex items-center justify-center transition">
+      <i data-lucide="bar-chart-3" class="w-[18px] h-[18px]"></i>
+    </button>
+    <button type="button" data-tab="settings" title="Settings" aria-label="Settings" class="nav-btn text-slate-700 hover:bg-white/70 w-10 h-10 rounded-full flex items-center justify-center transition">
+      <i data-lucide="sliders-horizontal" class="w-[18px] h-[18px]"></i>
+    </button>
+  </nav>
+
+  <!-- ==================== MODAL: ONE-TIME SETUP ==================== -->
+  <div id="modal-onboarding" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 fade-in">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center"><i data-lucide="wallet-cards" class="w-5 h-5"></i></div>
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Quick One-Time Setup</h2>
+          <p class="text-xs text-slate-500">Pick once — stays out of your way forever.</p>
+        </div>
+      </div>
+      <div class="space-y-2">
+        <label class="text-xs font-bold text-slate-800 block">1. Base Currency (Required)</label>
+        <div id="onboarding-currency-grid" class="grid grid-cols-3 gap-2"></div>
+      </div>
+      <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer text-xs">
+        <input id="onboarding-autodetect-chk" type="checkbox" checked class="mt-0.5 rounded text-indigo-600" />
+        <span><strong>Allow one-time SMS &amp; Email auto-detect</strong> (silent deduplication built in).</span>
+      </label>
+      <button type="button" id="complete-onboarding-btn" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Start Tracking</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: QUICK ADD EXPENSE ==================== -->
+  <div id="modal-add" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-3 fade-in">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900">Quick Add Expense</h3>
+        <button type="button" data-close="modal-add" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <input id="add-merchant" type="text" placeholder="Merchant (e.g. Singapore Hotel, BigBasket)" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs" />
+      <div class="grid grid-cols-3 gap-2">
+        <input id="add-amount" type="number" step="0.01" placeholder="Amount" class="col-span-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold" />
+        <select id="add-currency" class="rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold bg-white"></select>
+      </div>
+      <div id="add-fx-preview" class="hidden px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-100 text-[11px] font-semibold text-indigo-800 flex justify-between"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="add-date" type="date" value="2026-12-28" class="rounded-lg border border-slate-200 px-2.5 py-2 text-xs" />
+        <select id="add-bucket" class="rounded-lg border border-slate-200 px-2.5 py-2 text-xs bg-white"></select>
+      </div>
+      <select id="add-category" class="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs bg-white"></select>
+      <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold text-slate-700">Attach Doc (Scan / Upload)</span>
+          <select id="add-doc-type" class="rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-semibold bg-white">
+            <option value="Receipt">Receipt</option>
+            <option value="Invoice">Invoice</option>
+            <option value="Warranty">Warranty</option>
+            <option value="Manual">Manual</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="open-scanner-from-add-btn" class="flex-1 py-1.5 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold text-center transition">
+            Scanner + OCR Auto-Fill
+          </button>
+          <label class="flex-1 py-1.5 px-2.5 rounded-lg border border-dashed border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold text-center cursor-pointer transition">
+            📁 Upload File
+            <input id="add-doc-file" type="file" accept="image/*,.pdf" class="hidden" />
+          </label>
+        </div>
+        <div id="add-doc-status" class="hidden text-[10px] font-semibold text-emerald-700 truncate"></div>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" data-close="modal-add" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Cancel</button>
+        <button type="button" id="save-expense-btn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: NEW FUND ==================== -->
+  <div id="modal-fund" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-3 fade-in">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900">Create Dedicated Fund</h3>
+        <button type="button" data-close="modal-fund" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <input id="new-fund-name" type="text" placeholder="Fund Name (e.g. Family Holiday 2027)" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs" />
+      <input id="new-fund-budget" type="number" placeholder="Budget" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs" />
+      <input id="new-fund-subs" type="text" placeholder="Sub-items (comma separated: Flights, Hotels, Food)" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs" />
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" data-close="modal-fund" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Cancel</button>
+        <button type="button" id="save-fund-btn" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: REAL DOCUMENT SCANNER + OCR AUTO-FILL ==================== -->
+  <div id="modal-scanner" class="hidden fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-4 sm:p-5 space-y-3 fade-in max-h-[94vh] flex flex-col">
+      <!-- Header -->
+      <div class="flex items-center justify-between gap-2 shrink-0">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+            <i data-lucide="scan-line" class="w-4 h-4 text-indigo-600"></i> Smart Document Scanner &amp; OCR
+          </h3>
+          <p class="text-[11px] text-slate-500">Adaptive scan enhancement, edge trim, local OCR &amp; 1-click expense auto-fill.</p>
+        </div>
+        <button type="button" id="scanner-close-btn" class="text-slate-500 hover:text-slate-800 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <!-- Source Controls -->
+      <div class="shrink-0 flex flex-wrap items-center gap-1.5">
+        <button type="button" id="scanner-start-cam-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold">Live Camera</button>
+        <label class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold cursor-pointer">
+          Snap Photo
+          <input id="scanner-cam-file-input" type="file" accept="image/*" capture="environment" class="hidden" />
+        </label>
+        <label class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer">
+          Load Image
+          <input id="scanner-file-input" type="file" accept="image/*" class="hidden" />
+        </label>
+        <button type="button" id="scanner-sample-tile-btn" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">Sample: Tile Bill</button>
+        <button type="button" id="scanner-sample-cafe-btn" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-[11px] font-semibold">Sample: Cafe Receipt</button>
+        <button type="button" id="scanner-capture-btn" class="hidden px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold">Capture Frame</button>
+      </div>
+
+      <!-- Workspace: Left = Canvas Preview with Edge Trim; Right = Extracted OCR Fields -->
+      <div class="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-3 overflow-y-auto">
+        <!-- Scanner Preview -->
+        <div class="md:col-span-7 flex flex-col gap-2">
+          <div id="scanner-stage" class="relative bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center min-h-[220px] max-h-[300px] border border-slate-200">
+            <video id="scanner-video" class="hidden w-full h-full object-contain" autoplay playsinline muted></video>
+            <canvas id="scanner-canvas" class="max-w-full max-h-[290px] object-contain"></canvas>
+            <!-- Viewfinder Corner Guides -->
+            <div id="scanner-guides" class="hidden pointer-events-none absolute inset-4">
+              <div class="absolute top-0 left-0 w-6 h-6 border-t-2 border-l-2 border-emerald-400 rounded-tl"></div>
+              <div class="absolute top-0 right-0 w-6 h-6 border-t-2 border-r-2 border-emerald-400 rounded-tr"></div>
+              <div class="absolute bottom-0 left-0 w-6 h-6 border-b-2 border-l-2 border-emerald-400 rounded-bl"></div>
+              <div class="absolute bottom-0 right-0 w-6 h-6 border-b-2 border-r-2 border-emerald-400 rounded-br"></div>
+            </div>
+            <div id="scanner-empty-msg" class="absolute inset-0 flex flex-col items-center justify-center text-slate-300 text-xs p-4 text-center gap-1.5">
+              <i data-lucide="file-scan" class="w-8 h-8 opacity-75"></i>
+              <span>Tap <strong>Snap Photo</strong> (phone camera), <strong>Load Image</strong>, or try a <strong>Sample</strong> bill above.</span>
+              <span class="text-[10px] text-slate-400">Live Camera requires camera permission &amp; HTTPS.</span>
+            </div>
+          </div>
+
+          <!-- Scanner Enhancement Filter Strip -->
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex flex-wrap items-center gap-1" id="scanner-filters">
+              <button type="button" data-filter="bw" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-900 text-white text-[10px] font-bold">B&amp;W Scan</button>
+              <button type="button" data-filter="enhanced" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold">Enhanced</button>
+              <button type="button" data-filter="gray" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold">Gray</button>
+              <button type="button" data-filter="original" class="scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold">Original</button>
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" id="scanner-rotate-btn" class="px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[10px] font-semibold text-slate-700">↻ 90°</button>
+              <button type="button" id="scanner-crop-btn" class="px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[10px] font-semibold text-slate-700">Auto-Trim</button>
+            </div>
+          </div>
+
+          <!-- Fine-Tune Sliders (Crop Margin + Contrast) -->
+          <div class="grid grid-cols-2 gap-2 px-1 text-[10px] text-slate-600">
+            <label class="flex flex-col gap-0.5">
+              <span class="flex justify-between font-semibold"><span>Edge Trim</span><span id="scanner-trim-val">0%</span></span>
+              <input id="scanner-trim-range" type="range" min="0" max="20" step="1" value="0" class="w-full accent-slate-900" />
+            </label>
+            <label class="flex flex-col gap-0.5">
+              <span class="flex justify-between font-semibold"><span>Contrast</span><span id="scanner-contrast-val">0</span></span>
+              <input id="scanner-contrast-range" type="range" min="-40" max="60" step="5" value="0" class="w-full accent-indigo-600" />
+            </label>
+          </div>
+        </div>
+
+        <!-- OCR Extraction & Auto-Fill Panel -->
+        <div class="md:col-span-5 flex flex-col gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold text-slate-800">Read Expense Fields (OCR)</span>
+            <button type="button" id="scanner-run-ocr-btn" class="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold">Read Doc</button>
+          </div>
+          <div class="space-y-1">
+            <div id="scanner-ocr-status" class="text-[10px] text-slate-600 leading-snug">Load or capture a document to extract merchant, amount &amp; date.</div>
+            <div id="scanner-ocr-progress-wrap" class="hidden w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+              <div id="scanner-ocr-progress-bar" class="h-full bg-indigo-600 transition-all duration-150" style="width:0%"></div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5 text-xs">
+            <input id="ocr-merchant" type="text" placeholder="Merchant name" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold" />
+            <div class="grid grid-cols-2 gap-1.5">
+              <input id="ocr-amount" type="number" step="0.01" placeholder="Amount" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold" />
+              <select id="ocr-currency" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold">
+                <option value="INR">INR (₹)</option>
+                <option value="USD">USD ($)</option>
+                <option value="SGD">SGD (S$)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+                <option value="AED">AED</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <input id="ocr-date" type="date" value="2026-12-29" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px]" />
+              <select id="ocr-doc-type" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold">
+                <option value="Receipt">Receipt</option>
+                <option value="Invoice">Invoice</option>
+                <option value="Warranty">Warranty</option>
+                <option value="Manual">Manual</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <select id="ocr-bucket" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold"></select>
+            <select id="ocr-category" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold"></select>
+          </div>
+
+          <details class="text-[10px] text-slate-500">
+            <summary class="cursor-pointer font-semibold">View / paste receipt text</summary>
+            <textarea id="ocr-raw-text" rows="3" placeholder="Extracted text appears here — or paste bill text and click Parse." class="mt-1 w-full p-2 rounded bg-white border border-slate-200 font-mono text-[9px] text-slate-700"></textarea>
+            <button type="button" id="scanner-parse-text-btn" class="mt-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[9px] font-semibold">Parse Text Above</button>
+          </details>
+
+          <button type="button" id="scanner-apply-btn" class="mt-auto w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+            Use Scan &amp; Auto-Fill Expense
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: DOCUMENT VIEWER & SCAN/UPLOAD ==================== -->
+  <div id="modal-docs" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-3.5 fade-in max-h-[88vh] flex flex-col">
+      <div class="flex items-start justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <h3 id="docs-modal-title" class="text-sm font-bold text-slate-900 truncate">Expense Documents</h3>
+          <p id="docs-modal-sub" class="text-[11px] text-slate-500">Receipts, invoices, warranties &amp; manuals</p>
+        </div>
+        <button type="button" data-close="modal-docs" class="text-slate-500 hover:text-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <!-- Existing attached docs list -->
+      <div id="docs-modal-list" class="flex-1 overflow-y-auto space-y-2.5 pr-1"></div>
+
+      <!-- Upload / Scan new doc right here -->
+      <div class="shrink-0 pt-3 border-t border-slate-100 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold text-slate-700">Add New Document</span>
+          <div class="flex items-center gap-1.5">
+            <select id="docs-new-type" class="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold bg-white">
+              <option value="Receipt">Receipt</option>
+              <option value="Invoice">Invoice</option>
+              <option value="Warranty">Warranty</option>
+              <option value="Manual">Manual</option>
+              <option value="Other">Other</option>
+            </select>
+            <select id="docs-new-storage" class="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold bg-white">
+              <option value="gdrive">Google Drive</option>
+              <option value="local">Local Only</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" id="open-scanner-from-docs-btn" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold text-center transition">
+            Open Doc Scanner
+          </button>
+          <label class="flex-1 py-2 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold text-center cursor-pointer transition">
+            📁 Upload from Device
+            <input id="docs-upload-input" type="file" accept="image/*,.pdf" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ENCRYPTED VAULT PASSPHRASE (AES-256-GCM) ==================== -->
+  <div id="modal-vault" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-3.5 fade-in">
+      <div class="flex items-center justify-between">
+        <h3 id="vault-modal-title" class="text-sm font-bold text-slate-900 flex items-center gap-1.5"><i data-lucide="lock" class="w-4 h-4 text-indigo-600"></i> Encrypt Transfer Vault</h3>
+        <button type="button" data-close="modal-vault" class="text-slate-500 hover:text-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <p id="vault-modal-desc" class="text-xs text-slate-600">Enter a passphrase to encrypt your backup locally with AES-256-GCM (PBKDF2). You will need it to restore on a new device.</p>
+      <input id="vault-passphrase" type="password" placeholder="Passphrase (min 6 characters)" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" data-close="modal-vault" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Cancel</button>
+        <button type="button" id="vault-confirm-btn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Encrypt &amp; Download</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" role="status" aria-live="polite" class="fixed bottom-20 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <script>
+    const STORAGE_KEY = 'splitledger_v3_state';
+
+    const CURRENCIES = [
+      { code: 'INR', symbol: '₹', name: 'Indian Rupee' },
+      { code: 'USD', symbol: '$', name: 'US Dollar' },
+      { code: 'EUR', symbol: '€', name: 'Euro' },
+      { code: 'GBP', symbol: '£', name: 'British Pound' },
+      { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar' },
+      { code: 'AED', symbol: 'AED ', name: 'UAE Dirham' },
+      { code: 'JPY', symbol: '¥', name: 'Japanese Yen' },
+      { code: 'THB', symbol: '฿', name: 'Thai Baht' }
+    ];
+
+    const FALLBACK_TO_INR = { INR: 1, USD: 84.5, EUR: 89.2, GBP: 106.8, SGD: 62.9, AED: 23.0, JPY: 0.54, THB: 2.45 };
+    const REGULAR_CATEGORIES = ['Groceries', 'Dining', 'Utilities', 'Fuel & Commute', 'Shopping', 'Healthcare', 'Travel'];
+
+    const DEFAULT_STATE = {
+      onboarded: true, // Preview opens right to the Option 3 + Carousel dashboard; Settings -> Preview Setup shows onboarding anytime
+      baseCurrency: 'INR',
+      autoDetectEnabled: true,
+      appLockEnabled: true,
+      cloudSyncSignedIn: false,
+      privacyBlur: false,
+      gdriveLinked: false,
+      gdriveDefault: true,
+      fxRatesToINR: { ...FALLBACK_TO_INR },
+      fxLive: false,
+      selectedMonth: '2026-12',
+      activeTileFundId: 'fund_reno',
+      insightPrefs: {}, // { merchantKey: 'like' | 'dislike' }
+      funds: [
+        {
+          id: 'fund_reno', name: 'Home Renovation', subtitle: 'Assetz Marq 3 — 3 BHK Interiors',
+          budget: 850000, color: '#10b981', includeInMonthly: false,
+          subcategories: ['Tile & Flooring', 'Furniture', 'Laminates & Hardware', 'Electrical & Lights', 'Labor'],
+          docs: [{ id: 'fdoc_1', name: 'Assetz_Marq3_Quote.pdf', type: 'Invoice', storage: 'gdrive', addedAt: '2026-12-01' }]
+        },
+        {
+          id: 'fund_edu', name: 'Child Education', subtitle: 'Academic Year 2026–27',
+          budget: 240000, color: '#f59e0b', includeInMonthly: false,
+          subcategories: ['Tuition Fees', 'Books & Supplies', 'School Bus', 'Coaching & Activities', 'Uniforms'],
+          docs: []
+        }
+      ],
+      transactions: [
+        { id: 't1', date: '2026-12-26', merchant: 'Blinkit Groceries', amountINR: 3420, origCurrency: 'INR', origAmount: 3420, fundId: null, category: 'Groceries' },
+        { id: 't2', date: '2026-12-24', merchant: 'BESCOM Electricity', amountINR: 4890, origCurrency: 'INR', origAmount: 4890, fundId: null, category: 'Utilities' },
+        { id: 't3', date: '2026-12-22', merchant: 'Third Wave Coffee', amountINR: 1180, origCurrency: 'INR', origAmount: 1180, fundId: null, category: 'Dining' },
+        { id: 't4', date: '2026-12-20', merchant: 'HPCL Fuel Station', amountINR: 3850, origCurrency: 'INR', origAmount: 3850, fundId: null, category: 'Fuel & Commute' },
+        { id: 't5', date: '2026-12-18', merchant: 'BigBasket Monthly', amountINR: 8940, origCurrency: 'INR', origAmount: 8940, fundId: null, category: 'Groceries' },
+        { id: 't6', date: '2026-12-15', merchant: 'Apollo Pharmacy', amountINR: 1620, origCurrency: 'INR', origAmount: 1620, fundId: null, category: 'Healthcare' },
+        { id: 't7', date: '2026-12-12', merchant: 'Myntra Apparel', amountINR: 5499, origCurrency: 'INR', origAmount: 5499, fundId: null, category: 'Shopping' },
+        { id: 't8', date: '2026-12-11', merchant: 'Changi Duty Free (Travel)', amountINR: 11322, origCurrency: 'SGD', origAmount: 180, fundId: null, category: 'Travel' },
+        { id: 't9', date: '2026-12-09', merchant: 'Toit Indiranagar', amountINR: 4250, origCurrency: 'INR', origAmount: 4250, fundId: null, category: 'Dining' },
+
+        { id: 't10', date: '2026-12-27', merchant: 'Kajaria Tiles Showroom', amountINR: 42500, origCurrency: 'INR', origAmount: 42500, fundId: 'fund_reno', category: 'Tile & Flooring', docs: [{ id: 'd1', name: 'Kajaria_Bill_884.pdf', type: 'Receipt', storage: 'gdrive', addedAt: '2026-12-27' }, { id: 'd2', name: 'Kajaria_10Yr_Warranty.pdf', type: 'Warranty', storage: 'gdrive', addedAt: '2026-12-27' }] },
+        { id: 't11', date: '2026-12-19', merchant: 'Hettich India Hardware', amountINR: 24800, origCurrency: 'INR', origAmount: 24800, fundId: 'fund_reno', category: 'Laminates & Hardware', docs: [{ id: 'd3', name: 'Hettich_Warranty_Card.jpg', type: 'Warranty', storage: 'gdrive', addedAt: '2026-12-19' }] },
+        { id: 't12', date: '2026-12-14', merchant: 'Urban Ladder Sofa', amountINR: 68000, origCurrency: 'INR', origAmount: 68000, fundId: 'fund_reno', category: 'Furniture', docs: [{ id: 'd4', name: 'UL_Sofa_Invoice.pdf', type: 'Invoice', storage: 'gdrive', addedAt: '2026-12-14' }, { id: 'd5', name: 'UL_5Yr_Warranty.pdf', type: 'Warranty', storage: 'gdrive', addedAt: '2026-12-14' }] },
+        { id: 't13', date: '2026-12-06', merchant: 'Carpenter Advance', amountINR: 30000, origCurrency: 'INR', origAmount: 30000, fundId: 'fund_reno', category: 'Labor' },
+
+        { id: 't14', date: '2026-12-10', merchant: 'NPS School Term 3 Fee', amountINR: 48000, origCurrency: 'INR', origAmount: 48000, fundId: 'fund_edu', category: 'Tuition Fees', docs: [{ id: 'd6', name: 'NPS_Term3_Receipt.pdf', type: 'Receipt', storage: 'local', addedAt: '2026-12-10' }] },
+        { id: 't15', date: '2026-12-04', merchant: 'Sapna Book House', amountINR: 3250, origCurrency: 'INR', origAmount: 3250, fundId: 'fund_edu', category: 'Books & Supplies' },
+        { id: 't16', date: '2026-12-02', merchant: 'Swim & Tennis Academy', amountINR: 4500, origCurrency: 'INR', origAmount: 4500, fundId: 'fund_edu', category: 'Coaching & Activities' },
+
+        { id: 't17', date: '2026-11-25', merchant: 'BigBasket Monthly', amountINR: 11200, origCurrency: 'INR', origAmount: 11200, fundId: null, category: 'Groceries' },
+        { id: 't18', date: '2026-11-20', merchant: 'Dubai Mall Hotel (Travel)', amountINR: 21850, origCurrency: 'AED', origAmount: 950, fundId: null, category: 'Travel' },
+        { id: 't19', date: '2026-11-12', merchant: 'Stylam Laminates Order', amountINR: 52000, origCurrency: 'INR', origAmount: 52000, fundId: 'fund_reno', category: 'Laminates & Hardware' },
+        { id: 't20', date: '2026-10-19', merchant: 'Philips Lighting Store', amountINR: 18500, origCurrency: 'INR', origAmount: 18500, fundId: 'fund_reno', category: 'Electrical & Lights' },
+        { id: 't21', date: '2026-10-14', merchant: 'D-Mart Groceries', amountINR: 10850, origCurrency: 'INR', origAmount: 10850, fundId: null, category: 'Groceries' }
+      ]
+    };
+
+    let state = loadState();
+    let charts = { cat: null, bucket: null, fundSub: null, trend: null, report: null };
+    let crossFilterCategory = null; // Tap-to-filter state!
+    let onboardingCurr = state.baseCurrency;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return { ...DEFAULT_STATE, ...JSON.parse(raw), fxRatesToINR: { ...FALLBACK_TO_INR, ...(JSON.parse(raw).fxRatesToINR || {}) } };
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    const getCurrency = code => CURRENCIES.find(c => c.code === code) || CURRENCIES[0];
+    const getFund = id => state.funds.find(f => f.id === id) || null;
+    const toBase = inr => inr / (state.fxRatesToINR[state.baseCurrency] || 1);
+    const toINR = (amt, code) => amt * (state.fxRatesToINR[code] || 1);
+
+    // XSS-safe HTML escaping for all user/parsed strings (MASVS-PLATFORM)
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    // WebCrypto AES-256-GCM + PBKDF2 Encrypted Backup Helpers (MASVS-CRYPTO)
+    async function deriveVaultKey(passphrase, saltBytes) {
+      const enc = new TextEncoder();
+      const baseKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
+        baseKey,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    const bufToB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+    const b64ToBuf = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+
+    async function encryptVaultJSON(obj, passphrase) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveVaultKey(passphrase, salt);
+      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+      return { format: 'splitledger-vault', alg: 'AES-256-GCM', kdf: 'PBKDF2-SHA256', iter: 100000, salt: bufToB64(salt), iv: bufToB64(iv), data: bufToB64(cipher) };
+    }
+
+    async function decryptVaultJSON(envelope, passphrase) {
+      const key = await deriveVaultKey(passphrase, b64ToBuf(envelope.salt));
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBuf(envelope.iv) }, key, b64ToBuf(envelope.data));
+      return JSON.parse(new TextDecoder().decode(plain));
+    }
+
+    // Document Attachment Helpers (Receipt, Invoice, Warranty, Manual, Other)
+    let activeDocTarget = null; // { kind: 'tx' | 'fund', id: string }
+    let pendingAddDoc = null;   // { name, type, dataUrl, isImage }
+
+    const DOC_TYPE_STYLE = {
+      Receipt: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      Invoice: 'bg-sky-50 text-sky-700 border-sky-200',
+      Warranty: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      Manual: 'bg-amber-50 text-amber-800 border-amber-200',
+      Other: 'bg-slate-100 text-slate-700 border-slate-200'
+    };
+
+    function renderDocCell(tx) {
+      const docs = tx.docs || [];
+      if (!docs.length) {
+        return `<button type="button" data-open-docs-tx="${tx.id}" class="px-2 py-0.5 rounded-full border border-dashed border-slate-300 text-slate-500 hover:border-indigo-400 hover:text-indigo-600 text-[10px] font-semibold whitespace-nowrap transition">+ Doc</button>`;
+      }
+      const first = docs[0];
+      const cls = DOC_TYPE_STYLE[first.type] || DOC_TYPE_STYLE.Other;
+      const more = docs.length > 1 ? ` +${docs.length - 1}` : '';
+      return `<button type="button" data-open-docs-tx="${tx.id}" class="px-2 py-0.5 rounded-full border text-[10px] font-semibold whitespace-nowrap transition ${cls}">${esc(first.type)}${more}</button>`;
+    }
+
+    function openDocsModal(kind, id) {
+      activeDocTarget = { kind, id };
+      const obj = kind === 'tx' ? state.transactions.find(t => t.id === id) : getFund(id);
+      if (!obj) return;
+      document.getElementById('docs-modal-title').textContent = kind === 'tx' ? obj.merchant : `${obj.name} — Bucket Docs`;
+      document.getElementById('docs-modal-sub').textContent = kind === 'tx'
+        ? `${obj.date} · ${obj.category}`
+        : 'Quotes, warranties & contracts attached to this fund';
+      document.getElementById('docs-new-storage').value = (state.gdriveLinked && state.gdriveDefault) ? 'gdrive' : 'local';
+      renderDocsModalList();
+      document.getElementById('modal-docs').classList.remove('hidden');
+      document.querySelectorAll('[data-open-docs-tx]').forEach(btn => {
+        btn.addEventListener('click', () => openDocsModal('tx', btn.dataset.openDocsTx));
+      });
+      document.querySelectorAll('[data-open-docs-fund]').forEach(btn => {
+        btn.addEventListener('click', () => openDocsModal('fund', btn.dataset.openDocsFund));
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderDocsModalList() {
+      if (!activeDocTarget) return;
+      const obj = activeDocTarget.kind === 'tx'
+        ? state.transactions.find(t => t.id === activeDocTarget.id)
+        : getFund(activeDocTarget.id);
+      const docs = obj?.docs || [];
+      const listEl = document.getElementById('docs-modal-list');
+      if (!docs.length) {
+        listEl.innerHTML = '<div class="py-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">No documents attached yet. Scan or upload a receipt, invoice, or warranty below.</div>';
+        return;
+      }
+      listEl.innerHTML = docs.map(d => {
+        const cls = DOC_TYPE_STYLE[d.type] || DOC_TYPE_STYLE.Other;
+        const storageBadge = d.storage === 'gdrive'
+          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold">Google Drive</span>'
+          : '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[9px] font-bold">Local Vault</span>';
+        const preview = (d.dataUrl && d.isImage)
+          ? `<img src="${d.dataUrl}" alt="${esc(d.name)}" class="mt-2 w-full max-h-40 object-contain rounded-lg border border-slate-200 bg-white" />`
+          : '';
+        return `
+          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-slate-900 truncate">${esc(d.name)}</div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                  <span class="px-1.5 py-0.5 rounded-full border text-[9px] font-bold ${cls}">${esc(d.type)}</span>
+                  ${storageBadge}
+                  <span class="text-[10px] text-slate-500">${esc(d.addedAt || '')}</span>
+                </div>
+              </div>
+              <button type="button" data-del-doc="${d.id}" class="text-rose-600 hover:text-rose-800 text-[10px] font-bold px-2 py-1 rounded hover:bg-rose-50">Remove</button>
+            </div>
+            ${preview}
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('[data-del-doc]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!obj) return;
+          obj.docs = (obj.docs || []).filter(x => x.id !== btn.dataset.delDoc);
+          saveState();
+          renderDocsModalList();
+          renderAll();
+          toast('Document removed.');
+        });
+      });
+    }
+
+    function handleDocFileSelection(file, targetKind) {
+      if (!file) return;
+      const isImage = file.type.startsWith('image/');
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = isImage ? reader.result : null;
+        if (targetKind === 'add') {
+          pendingAddDoc = {
+            name: file.name,
+            type: document.getElementById('add-doc-type').value,
+            dataUrl,
+            isImage
+          };
+          const st = document.getElementById('add-doc-status');
+          st.textContent = `Attached: ${file.name} (${pendingAddDoc.type})`;
+          st.classList.remove('hidden');
+        } else if (activeDocTarget) {
+          const obj = activeDocTarget.kind === 'tx'
+            ? state.transactions.find(t => t.id === activeDocTarget.id)
+            : getFund(activeDocTarget.id);
+          if (!obj) return;
+          if (!obj.docs) obj.docs = [];
+          const storageChoice = document.getElementById('docs-new-storage').value;
+          const actualStorage = (storageChoice === 'gdrive' && !state.gdriveLinked) ? 'local' : storageChoice;
+          obj.docs.push({
+            id: 'doc_' + Date.now(),
+            name: file.name,
+            type: document.getElementById('docs-new-type').value,
+            storage: actualStorage,
+            dataUrl: dataUrl && dataUrl.length < 350000 ? dataUrl : null,
+            isImage,
+            addedAt: '2026-12-29'
+          });
+          saveState();
+          renderDocsModalList();
+          renderAll();
+          toast(
+            storageChoice === 'gdrive' && !state.gdriveLinked
+              ? 'Saved locally (link Google Drive in Settings to sync).'
+              : `Attached ${file.name} (${actualStorage === 'gdrive' ? 'Google Drive' : 'Local'}).`,
+            'success'
+          );
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ==================== REAL DOCUMENT SCANNER + CLIENT-SIDE OCR ENGINE ====================
+    let scannerStream = null;
+    let scannerSourceImg = null; // HTMLCanvasElement holding normalized max-1400px un-filtered source
+    let scannerFilter = 'bw';
+    let scannerRotation = 0;
+    let scannerTrimPct = 0;
+    let scannerContrastAdj = 0;
+    let scannerReturnTarget = 'new_expense'; // 'new_expense' | 'existing_docs'
+    let scannerSampleText = null;
+    let scannerOcrRunning = false;
+
+    function stopScannerCamera() {
+      if (scannerStream) {
+        scannerStream.getTracks().forEach(t => t.stop());
+        scannerStream = null;
+      }
+      const vid = document.getElementById('scanner-video');
+      if (vid) {
+        vid.srcObject = null;
+        vid.classList.add('hidden');
+      }
+      const cap = document.getElementById('scanner-capture-btn');
+      if (cap) cap.classList.add('hidden');
+      const guides = document.getElementById('scanner-guides');
+      if (guides) guides.classList.add('hidden');
+    }
+
+    function normalizeImageToCanvas(sourceEl, maxDim = 1400) {
+      const sw = sourceEl.naturalWidth || sourceEl.videoWidth || sourceEl.width;
+      const sh = sourceEl.naturalHeight || sourceEl.videoHeight || sourceEl.height;
+      const scale = Math.min(1, maxDim / Math.max(sw, sh, 1));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(sw * scale));
+      c.height = Math.max(1, Math.round(sh * scale));
+      c.getContext('2d').drawImage(sourceEl, 0, 0, c.width, c.height);
+      return c;
+    }
+
+    function loadScannerImageFile(file) {
+      if (!file) return;
+      stopScannerCamera();
+      const statusEl = document.getElementById('scanner-ocr-status');
+      statusEl.textContent = 'Loading image…';
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          scannerSourceImg = normalizeImageToCanvas(img, 1400);
+          scannerSampleText = null;
+          scannerRotation = 0;
+          scannerTrimPct = 0;
+          scannerContrastAdj = 0;
+          syncScannerSliders();
+          renderScannerCanvas();
+          runScannerOCR();
+        };
+        img.onerror = () => {
+          statusEl.textContent = 'Could not decode image file. Try a JPG or PNG photo.';
+          toast('Unsupported image format.', 'warn');
+        };
+        img.src = reader.result;
+      };
+      reader.onerror = () => {
+        statusEl.textContent = 'Failed to read selected file.';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function syncScannerSliders() {
+      const tr = document.getElementById('scanner-trim-range');
+      const tv = document.getElementById('scanner-trim-val');
+      const cr = document.getElementById('scanner-contrast-range');
+      const cv = document.getElementById('scanner-contrast-val');
+      if (tr) tr.value = Math.round(scannerTrimPct * 100);
+      if (tv) tv.textContent = `${Math.round(scannerTrimPct * 100)}%`;
+      if (cr) cr.value = scannerContrastAdj;
+      if (cv) cv.textContent = `${scannerContrastAdj > 0 ? '+' : ''}${scannerContrastAdj}`;
+    }
+
+    function openScannerModal(returnTarget = 'new_expense') {
+      scannerReturnTarget = returnTarget;
+      const bEl = document.getElementById('ocr-bucket');
+      const cEl = document.getElementById('ocr-category');
+      bEl.innerHTML = `<option value="REGULAR">Regular Monthly</option>` +
+        state.funds.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
+      const sync = () => {
+        cEl.innerHTML = (bEl.value === 'REGULAR' ? REGULAR_CATEGORIES : (getFund(bEl.value)?.subcategories || []))
+          .map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+      };
+      bEl.onchange = sync; sync();
+      document.getElementById('ocr-currency').value = state.baseCurrency;
+      document.getElementById('scanner-apply-btn').textContent = returnTarget === 'existing_docs'
+        ? 'Attach Enhanced Scan'
+        : 'Use Scan & Auto-Fill Expense';
+      document.getElementById('scanner-ocr-progress-wrap').classList.add('hidden');
+      syncScannerSliders();
+      document.getElementById('modal-scanner').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function buildOcrPreparedCanvas() {
+      // Builds a clean, contrast-normalized grayscale canvas optimal for Tesseract OCR
+      const out = document.createElement('canvas');
+      if (!scannerSourceImg) return out;
+      const sw = scannerSourceImg.width;
+      const sh = scannerSourceImg.height;
+      const padX = Math.round(sw * scannerTrimPct);
+      const padY = Math.round(sh * scannerTrimPct);
+      const cw = Math.max(40, sw - padX * 2);
+      const ch = Math.max(40, sh - padY * 2);
+      const rotated = (scannerRotation % 180 !== 0);
+      out.width = rotated ? ch : cw;
+      out.height = rotated ? cw : ch;
+      const ctx = out.getContext('2d');
+      ctx.save();
+      ctx.translate(out.width / 2, out.height / 2);
+      ctx.rotate((scannerRotation * Math.PI) / 180);
+      ctx.drawImage(scannerSourceImg, padX, padY, cw, ch, -cw / 2, -ch / 2, cw, ch);
+      ctx.restore();
+
+      const imgData = ctx.getImageData(0, 0, out.width, out.height);
+      const d = imgData.data;
+      let minL = 255, maxL = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        if (lum < minL) minL = lum;
+        if (lum > maxL) maxL = lum;
+      }
+      const range = Math.max(20, maxL - minL);
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        const norm = Math.min(255, Math.max(0, ((lum - minL) / range) * 255));
+        d[i] = d[i + 1] = d[i + 2] = norm;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return out;
+    }
+
+    function renderScannerCanvas() {
+      const canvas = document.getElementById('scanner-canvas');
+      if (!scannerSourceImg) return;
+      document.getElementById('scanner-empty-msg').classList.add('hidden');
+      canvas.classList.remove('hidden');
+
+      const sw = scannerSourceImg.width;
+      const sh = scannerSourceImg.height;
+      const padX = Math.round(sw * scannerTrimPct);
+      const padY = Math.round(sh * scannerTrimPct);
+      const cw = Math.max(40, sw - padX * 2);
+      const ch = Math.max(40, sh - padY * 2);
+
+      const rotated = (scannerRotation % 180 !== 0);
+      canvas.width = rotated ? ch : cw;
+      canvas.height = rotated ? cw : ch;
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((scannerRotation * Math.PI) / 180);
+      ctx.drawImage(scannerSourceImg, padX, padY, cw, ch, -cw / 2, -ch / 2, cw, ch);
+      ctx.restore();
+
+      if (scannerFilter === 'original' && scannerContrastAdj === 0) return;
+
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const d = imgData.data;
+
+      // Compute mean luminance so B&W threshold adapts to dim or shadowed phone photos
+      let sumLum = 0;
+      const pxCount = d.length / 4;
+      for (let i = 0; i < d.length; i += 4) {
+        sumLum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      }
+      const meanLum = sumLum / Math.max(1, pxCount);
+      const thresh = Math.min(205, Math.max(85, meanLum - 12 - scannerContrastAdj * 0.4));
+      const contrastFactor = 1 + scannerContrastAdj / 100;
+
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        if (scannerFilter === 'gray') {
+          const v = Math.min(255, Math.max(0, (lum - 128) * contrastFactor + 128));
+          d[i] = d[i + 1] = d[i + 2] = v;
+        } else if (scannerFilter === 'bw') {
+          // Smooth adaptive document scan: crisp white paper + dark ink without destroying thin strokes
+          const v = lum > thresh + 14 ? 255 : (lum < thresh - 22 ? 16 : Math.min(255, Math.max(0, ((lum - (thresh - 22)) / 36) * 239 + 16)));
+          d[i] = d[i + 1] = d[i + 2] = v;
+        } else if (scannerFilter === 'enhanced') {
+          const c = 1.28 * contrastFactor;
+          const bright = 14;
+          d[i] = Math.min(255, Math.max(0, (d[i] - 128) * c + 128 + bright));
+          d[i + 1] = Math.min(255, Math.max(0, (d[i + 1] - 128) * c + 128 + bright));
+          d[i + 2] = Math.min(255, Math.max(0, (d[i + 2] - 128) * c + 128 + bright));
+        } else {
+          d[i] = Math.min(255, Math.max(0, (d[i] - 128) * contrastFactor + 128));
+          d[i + 1] = Math.min(255, Math.max(0, (d[i + 1] - 128) * contrastFactor + 128));
+          d[i + 2] = Math.min(255, Math.max(0, (d[i + 2] - 128) * contrastFactor + 128));
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    function parseOCRReceiptText(text) {
+      const rawEl = document.getElementById('ocr-raw-text');
+      if (rawEl) rawEl.value = (text || '').trim();
+      const lines = (text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      // Merchant: first meaningful non-header text line
+      let merchant = lines.find(l => l.length >= 3 && !/^(tax|gst|invoice|receipt|bill|cash|date|order|tel|ph)/i.test(l)) || '';
+      merchant = merchant.replace(/[^A-Za-z0-9 &.,'-]/g, '').trim().slice(0, 38);
+
+      // Currency & Amount: prefer lines with TOTAL / GRAND TOTAL / NET / PAYABLE
+      let curr = state.baseCurrency;
+      if (/\bUSD\b|\$/.test(text)) curr = 'USD';
+      else if (/\bSGD\b|S\$/.test(text)) curr = 'SGD';
+      else if (/\bAED\b/.test(text)) curr = 'AED';
+      else if (/\bEUR\b|€/.test(text)) curr = 'EUR';
+      else if (/\bGBP\b|£/.test(text)) curr = 'GBP';
+      else if (/\bINR\b|Rs\.?|₹/i.test(text)) curr = 'INR';
+
+      let amount = 0;
+      const totalLine = lines.find(l => /(grand\s*total|net\s*payable|amount\s*due|total\s*amount|total\s*payable|\btotal\b)/i.test(l) && /\d/.test(l));
+      const extractNum = line => {
+        const ms = line.match(/[\d,]+(?:\.\d{1,2})?/g);
+        if (!ms) return 0;
+        const nums = ms.map(x => parseFloat(x.replace(/,/g, ''))).filter(n => !isNaN(n) && n > 0 && n < 10000000);
+        return nums.length ? Math.max(...nums) : 0;
+      };
+      if (totalLine) amount = extractNum(totalLine);
+      if (!amount) {
+        const curM = text.match(/(?:INR|Rs\.?|₹|\$|S\$|AED|EUR|GBP)\s*([\d,]+(?:\.\d{1,2})?)/i);
+        if (curM) amount = parseFloat(curM[1].replace(/,/g, ''));
+      }
+      if (!amount) {
+        const allNums = lines.map(extractNum).filter(n => n > 0);
+        if (allNums.length) amount = Math.max(...allNums);
+      }
+
+      // Date extraction
+      let date = '2026-12-29';
+      const iso = text.match(/(\d{4}-\d{2}-\d{2})/);
+      const dmy = text.match(/(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
+      if (iso) date = iso[1];
+      else if (dmy) date = `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+
+      // Smart Doc Type & Routing
+      const low = (text || '').toLowerCase();
+      const docType = /warranty|guarantee/.test(low) ? 'Warranty' : /invoice|gstin|tax invoice/.test(low) ? 'Invoice' : 'Receipt';
+      const bEl = document.getElementById('ocr-bucket');
+      const cEl = document.getElementById('ocr-category');
+      if (/tile|kajaria|granite|marble|furniture|sofa|hettich|laminate|hardware|ply/.test(low)) {
+        bEl.value = 'fund_reno'; bEl.onchange();
+        if (/tile|kajaria|granite|marble/.test(low)) cEl.value = 'Tile & Flooring';
+        else if (/furniture|sofa/.test(low)) cEl.value = 'Furniture';
+        else if (/hettich|laminate|hardware|ply/.test(low)) cEl.value = 'Laminates & Hardware';
+      } else if (/school|tuition|nps|bus|textbook|uniform/.test(low)) {
+        bEl.value = 'fund_edu'; bEl.onchange();
+        if (/tuition|fee/.test(low)) cEl.value = 'Tuition Fees';
+        else if (/bus/.test(low)) cEl.value = 'School Bus';
+        else if (/book/.test(low)) cEl.value = 'Books & Supplies';
+      } else if (/coffee|cafe|restaurant|dining|zomato|swiggy|food/.test(low)) {
+        bEl.value = 'REGULAR'; bEl.onchange(); cEl.value = 'Dining';
+      } else if (/grocery|blinkit|bigbasket|mart|supermarket/.test(low)) {
+        bEl.value = 'REGULAR'; bEl.onchange(); cEl.value = 'Groceries';
+      } else if (/bescom|electric|broadband|water|utility/.test(low)) {
+        bEl.value = 'REGULAR'; bEl.onchange(); cEl.value = 'Utilities';
+      } else if (/fuel|petrol|diesel|hpcl|shell|uber|ola/.test(low)) {
+        bEl.value = 'REGULAR'; bEl.onchange(); cEl.value = 'Fuel & Commute';
+      }
+
+      if (merchant) document.getElementById('ocr-merchant').value = merchant;
+      if (amount) document.getElementById('ocr-amount').value = amount;
+      document.getElementById('ocr-currency').value = curr;
+      document.getElementById('ocr-date').value = date;
+      document.getElementById('ocr-doc-type').value = docType;
+    }
+
+    async function runScannerOCR() {
+      if (scannerOcrRunning) return;
+      if (!scannerSourceImg) return toast('Load or capture a document first.', 'warn');
+      const statusEl = document.getElementById('scanner-ocr-status');
+      const progWrap = document.getElementById('scanner-ocr-progress-wrap');
+      const progBar = document.getElementById('scanner-ocr-progress-bar');
+
+      if (scannerSampleText) {
+        progWrap.classList.remove('hidden');
+        progBar.style.width = '100%';
+        statusEl.textContent = 'Extracted locally in <0.1s ✓ — verify fields below.';
+        parseOCRReceiptText(scannerSampleText);
+        return;
+      }
+
+      if (!window.Tesseract || typeof window.Tesseract.recognize !== 'function') {
+        progWrap.classList.add('hidden');
+        statusEl.textContent = 'OCR engine unavailable offline — paste receipt text below or fill fields manually.';
+        return;
+      }
+
+      scannerOcrRunning = true;
+      progWrap.classList.remove('hidden');
+      progBar.style.width = '8%';
+      statusEl.textContent = 'Preparing image for OCR…';
+      try {
+        const ocrCanvas = buildOcrPreparedCanvas();
+        const dataUrl = ocrCanvas.toDataURL('image/png');
+        const res = await window.Tesseract.recognize(dataUrl, 'eng', {
+          logger: m => {
+            if (m.status === 'recognizing text') {
+              const pct = Math.max(15, Math.round((m.progress || 0) * 100));
+              progBar.style.width = `${pct}%`;
+              statusEl.textContent = `Reading document… ${pct}%`;
+            } else if (m.status && m.status.includes('loading')) {
+              statusEl.textContent = 'Loading OCR language pack…';
+              progBar.style.width = '12%';
+            }
+          }
+        });
+        const txt = (res && res.data && res.data.text) ? res.data.text : '';
+        progBar.style.width = '100%';
+        parseOCRReceiptText(txt);
+        statusEl.textContent = txt.trim()
+          ? 'OCR complete — verify extracted fields & click Apply ✓'
+          : 'No clear text detected — adjust Contrast/Trim or paste text below.';
+      } catch (err) {
+        progWrap.classList.add('hidden');
+        statusEl.textContent = 'Browser blocked OCR worker or offline — paste receipt text below or fill fields manually.';
+      } finally {
+        scannerOcrRunning = false;
+      }
+    }
+
+    function loadSampleReceipt(kind) {
+      stopScannerCamera();
+      const lines = kind === 'tile'
+        ? [
+            'TAX INVOICE',
+            'KAJARIA TILES GALLERY',
+            'Whitefield Main Rd, Bangalore',
+            'GSTIN: 29AABCK1234F1Z2',
+            'Date: 29-12-2026',
+            '------------------------------',
+            'Vitrified Floor Tiles   14,200.00',
+            'GST 18%                  2,556.00',
+            '------------------------------',
+            'GRAND TOTAL: INR 16,756.00',
+            '10-Year Structural Warranty'
+          ]
+        : [
+            'RECEIPT',
+            'THIRD WAVE COFFEE',
+            'Indiranagar, Bangalore',
+            'Date: 29-12-2026',
+            '------------------------------',
+            '2x Cold Brew               520.00',
+            '1x Sourdough Toast         310.00',
+            'GST 5%                      41.50',
+            '------------------------------',
+            'TOTAL: Rs. 871.50',
+            'Thank you for visiting!'
+          ];
+
+      const off = document.createElement('canvas');
+      off.width = 460; off.height = 420;
+      const c = off.getContext('2d');
+      c.fillStyle = '#d6d3d1';
+      c.fillRect(0, 0, off.width, off.height);
+      c.fillStyle = '#fafaf9';
+      c.fillRect(28, 24, 404, 372);
+      c.fillStyle = '#1c1917';
+      lines.forEach((line, idx) => {
+        c.font = (idx === 1 || line.includes('TOTAL')) ? 'bold 17px monospace' : '15px monospace';
+        c.fillText(line, 48, 62 + idx * 29);
+      });
+      scannerSourceImg = off;
+      scannerRotation = 0;
+      scannerTrimPct = 0.05;
+      scannerContrastAdj = 0;
+      scannerSampleText = lines.join('\n');
+      syncScannerSliders();
+      renderScannerCanvas();
+      runScannerOCR();
+    }
+
+    function fmt(val, code = state.baseCurrency) {
+      const m = getCurrency(code);
+      const n = Number(val) || 0;
+      return `${m.symbol}${Math.round(n).toLocaleString(code === 'INR' ? 'en-IN' : 'en-US')}`;
+    }
+    const fmtINR = inr => fmt(toBase(inr), state.baseCurrency);
+
+    function toast(msg, tone = 'dark') {
+      const box = document.getElementById('toast-container');
+      const cls = tone === 'success' ? 'bg-emerald-600 text-white' : tone === 'warn' ? 'bg-amber-600 text-white' : 'bg-slate-900 text-white';
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-3.5 py-2 rounded-xl shadow-lg text-xs font-semibold fade-in ${cls}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 2800);
+    }
+
+    function isSilentDuplicate(tx) {
+      const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
+      const n = norm(tx.merchant);
+      const t = new Date(tx.date).getTime();
+      return state.transactions.some(e =>
+        Math.abs(e.amountINR - tx.amountINR) <= 1 &&
+        Math.abs(new Date(e.date).getTime() - t) / 86400000 <= 2 &&
+        n.length >= 3 && norm(e.merchant).includes(n.slice(0, 4))
+      );
+    }
+
+    async function fetchLiveFX() {
+      try {
+        const res = await fetch('https://open.er-api.com/v6/latest/INR');
+        const data = await res.json();
+        if (data && data.rates) {
+          CURRENCIES.forEach(c => {
+            if (c.code === 'INR') state.fxRatesToINR.INR = 1;
+            else if (data.rates[c.code]) state.fxRatesToINR[c.code] = 1 / data.rates[c.code];
+          });
+          state.fxLive = true;
+          saveState();
+          renderAll();
+          updateAddFXPreview();
+          return true;
+        }
+      } catch (e) { state.fxLive = false; }
+      return false;
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        if (b.dataset.tab === tab) { b.classList.add('nav-active'); b.classList.remove('text-slate-600'); }
+        else { b.classList.remove('nav-active'); b.classList.add('text-slate-600'); }
+      });
+      renderAll();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ==================== RENDER: OVERVIEW ====================
+    function renderOverview() {
+      document.body.classList.toggle('privacy-blur', !!state.privacyBlur);
+      document.getElementById('privacy-eye-icon').setAttribute('data-lucide', state.privacyBlur ? 'eye-off' : 'eye');
+      document.getElementById('header-curr-code').textContent = state.baseCurrency;
+      document.getElementById('month-select').value = state.selectedMonth;
+      document.getElementById('fx-chip').textContent = state.fxLive ? 'FX Live' : 'FX Cached';
+
+      const modePill = document.getElementById('header-mode-pill');
+      modePill.innerHTML = state.cloudSyncSignedIn
+        ? '<span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span> Synced'
+        : '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Offline';
+
+      // Ribbon Roll-In Pills
+      const pillsBox = document.getElementById('ribbon-rollin-pills');
+      pillsBox.innerHTML = state.funds.map(f => `
+        <button type="button" data-rollin="${f.id}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold transition border ${
+          f.includeInMonthly ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-100' : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/15'
+        }">
+          <span class="w-2 h-2 rounded-full" style="background:${f.color}"></span>
+          <span>${f.name.split(' ')[0]}</span>
+          <span class="px-1 rounded text-[9px] font-bold ${f.includeInMonthly ? 'bg-emerald-500 text-slate-950' : 'bg-white/20 text-white'}">${f.includeInMonthly ? 'IN' : 'OUT'}</span>
+        </button>
+      `).join('');
+      pillsBox.querySelectorAll('[data-rollin]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const f = getFund(btn.dataset.rollin);
+          f.includeInMonthly = !f.includeInMonthly;
+          saveState();
+          renderOverview();
+          toast(`${f.name} ${f.includeInMonthly ? 'included in' : 'excluded from'} Monthly`);
+        });
+      });
+
+      const periodTx = state.transactions.filter(t => state.selectedMonth === 'ALL' || t.date.startsWith(state.selectedMonth));
+      const regTx = periodTx.filter(t => !t.fundId);
+      const incIds = state.funds.filter(f => f.includeInMonthly).map(f => f.id);
+      const incFundTx = periodTx.filter(t => t.fundId && incIds.includes(t.fundId));
+      const allFundTx = periodTx.filter(t => t.fundId);
+
+      const regINR = regTx.reduce((s, t) => s + t.amountINR, 0);
+      const incFundINR = incFundTx.reduce((s, t) => s + t.amountINR, 0);
+      const allFundsINR = allFundTx.reduce((s, t) => s + t.amountINR, 0);
+      const travelINR = regTx.filter(t => t.category === 'Travel').reduce((s, t) => s + t.amountINR, 0);
+
+      document.getElementById('kpi-monthly').textContent = fmtINR(regINR + incFundINR);
+      document.getElementById('kpi-funds').textContent = fmtINR(allFundsINR);
+      document.getElementById('kpi-combined').textContent = fmtINR(regINR + allFundsINR);
+      document.getElementById('kpi-travel').textContent = fmtINR(travelINR);
+
+      // TILE 1: Regular Categories Bar (Tap-to-filter!)
+      const catTotals = {};
+      regTx.forEach(t => { catTotals[t.category] = (catTotals[t.category] || 0) + toBase(t.amountINR); });
+      const catLabels = Object.keys(catTotals);
+      if (charts.cat) charts.cat.destroy();
+      charts.cat = new Chart(document.getElementById('catBarChart'), {
+        type: 'bar',
+        data: {
+          labels: catLabels,
+          datasets: [{
+            data: catLabels.map(k => Math.round(catTotals[k])),
+            backgroundColor: catLabels.map(k => crossFilterCategory === k ? '#0f172a' : '#4f46e5'),
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const clicked = catLabels[elements[0].index];
+            crossFilterCategory = crossFilterCategory === clicked ? null : clicked;
+            renderOverview();
+          },
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmt(c.parsed.y) } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 25 } },
+            y: { border: { display: false }, ticks: { font: { size: 9 }, callback: v => getCurrency(state.baseCurrency).symbol + (v >= 1000 ? (v / 1000) + 'k' : v) } }
+          }
+        }
+      });
+
+      // TILE 2: Bucket Split Doughnut
+      const splitLabels = ['Regular', ...state.funds.map(f => f.name)];
+      const splitVals = [regINR, ...state.funds.map(f => allFundTx.filter(t => t.fundId === f.id).reduce((s, t) => s + t.amountINR, 0))].map(v => Math.round(toBase(v)));
+      const splitColors = ['#4f46e5', ...state.funds.map(f => f.color)];
+      if (charts.bucket) charts.bucket.destroy();
+      charts.bucket = new Chart(document.getElementById('bucketDoughnutChart'), {
+        type: 'doughnut',
+        data: { labels: splitLabels, datasets: [{ data: splitVals, backgroundColor: splitColors, borderWidth: 2, borderColor: '#fff' }] },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '64%',
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.label}: ${fmt(c.parsed)}` } } }
+        }
+      });
+      document.getElementById('bucket-legend').innerHTML = splitLabels.map((l, i) => `
+        <div class="flex items-center justify-between gap-1">
+          <span class="flex items-center gap-1.5 text-slate-600 truncate"><span class="w-2 h-2 rounded-full shrink-0" style="background:${splitColors[i]}"></span>${l}</span>
+          <strong class="amt-val text-slate-900">${fmt(splitVals[i])}</strong>
+        </div>
+      `).join('');
+
+      // TILE 3: Fund Sub-Items Horizontal Bar (Tap-to-filter!)
+      const tileSel = document.getElementById('tile-fund-select');
+      tileSel.innerHTML = state.funds.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+      if (!getFund(state.activeTileFundId)) state.activeTileFundId = state.funds[0]?.id;
+      tileSel.value = state.activeTileFundId;
+      const activeFund = getFund(state.activeTileFundId);
+      const subLabels = activeFund ? activeFund.subcategories : [];
+      const subVals = subLabels.map(sub => Math.round(toBase(
+        state.transactions.filter(t => t.fundId === activeFund.id && t.category === sub).reduce((s, t) => s + t.amountINR, 0)
+      )));
+      if (charts.fundSub) charts.fundSub.destroy();
+      charts.fundSub = new Chart(document.getElementById('fundSubChart'), {
+        type: 'bar',
+        data: {
+          labels: subLabels,
+          datasets: [{
+            data: subVals,
+            backgroundColor: subLabels.map(s => crossFilterCategory === s ? '#0f172a' : (activeFund?.color || '#10b981')),
+            borderRadius: 5
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true, maintainAspectRatio: false,
+          onClick: (_, elements) => {
+            if (!elements.length) return;
+            const clicked = subLabels[elements[0].index];
+            crossFilterCategory = crossFilterCategory === clicked ? null : clicked;
+            renderOverview();
+          },
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmt(c.parsed.x) } } },
+          scales: {
+            x: { border: { display: false }, ticks: { font: { size: 9 }, callback: v => (v >= 1000 ? (v / 1000) + 'k' : v) } },
+            y: { grid: { display: false }, ticks: { font: { size: 9 } } }
+          }
+        }
+      });
+
+      // TILE 4: 3-Month Trend with exact currency labels above bars
+      const mKeys = ['2026-10', '2026-11', '2026-12'];
+      const mReg = mKeys.map(m => Math.round(toBase(state.transactions.filter(t => t.date.startsWith(m) && !t.fundId).reduce((s, t) => s + t.amountINR, 0))));
+      const mFund = mKeys.map(m => Math.round(toBase(state.transactions.filter(t => t.date.startsWith(m) && t.fundId && incIds.includes(t.fundId)).reduce((s, t) => s + t.amountINR, 0))));
+      const mTotals = mReg.map((v, i) => v + mFund[i]);
+      const momPct = mTotals[1] > 0 ? Math.round(((mTotals[2] - mTotals[1]) / mTotals[1]) * 100) : 0;
+      const momEl = document.getElementById('trend-mom-pill');
+      momEl.textContent = `Dec ${momPct >= 0 ? '+' : ''}${momPct}% vs Nov`;
+      momEl.className = momPct > 0
+        ? 'px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[9px] font-bold'
+        : 'px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[9px] font-bold';
+
+      const sym = getCurrency(state.baseCurrency).symbol;
+      const compactVal = v => v >= 100000 ? `${sym}${(v / 100000).toFixed(1)}L` : v >= 1000 ? `${sym}${(v / 1000).toFixed(1)}k` : `${sym}${v}`;
+      const barTopLabelPlugin = {
+        id: 'barTopLabels',
+        afterDatasetsDraw(chart) {
+          const { ctx } = chart;
+          ctx.save();
+          ctx.font = 'bold 10px Inter, sans-serif';
+          ctx.fillStyle = '#0f172a';
+          ctx.textAlign = 'center';
+          const meta0 = chart.getDatasetMeta(0);
+          const meta1 = chart.getDatasetMeta(1);
+          meta0.data.forEach((bar, i) => {
+            const topY = (mFund[i] > 0 && meta1.data[i]) ? meta1.data[i].y : bar.y;
+            ctx.fillText(compactVal(mTotals[i]), bar.x, Math.max(12, topY - 6));
+          });
+          ctx.restore();
+        }
+      };
+
+      if (charts.trend) charts.trend.destroy();
+      charts.trend = new Chart(document.getElementById('trendChart'), {
+        type: 'bar',
+        plugins: [barTopLabelPlugin],
+        data: {
+          labels: ['Oct 2026', 'Nov 2026', 'Dec 2026'],
+          datasets: [
+            { label: 'Regular Living', data: mReg, backgroundColor: '#4f46e5', borderRadius: 6, barPercentage: 0.56 },
+            { label: 'Rolled-In Funds', data: mFund, backgroundColor: '#10b981', borderRadius: 6, barPercentage: 0.56 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          layout: { padding: { top: 20 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: c => `${c.dataset.label}: ${fmt(c.parsed.y)}`,
+                footer: items => `Total: ${fmt(mTotals[items[0].dataIndex])}`
+              }
+            }
+          },
+          scales: {
+            x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10, weight: 'bold' }, color: '#334155' } },
+            y: { stacked: true, border: { display: false }, ticks: { font: { size: 9 }, maxTicksLimit: 4, callback: v => compactVal(v) } }
+          }
+        }
+      });
+
+      // RECENT EXPENSES (Internal Scroll + Cross-Filter!)
+      let feed = state.transactions.filter(t => state.selectedMonth === 'ALL' || t.date.startsWith(state.selectedMonth));
+      if (crossFilterCategory) {
+        feed = feed.filter(t => t.category === crossFilterCategory);
+        document.getElementById('active-filter-chip').classList.remove('hidden');
+        document.getElementById('active-filter-text').textContent = crossFilterCategory;
+      } else {
+        feed = [...regTx, ...incFundTx];
+        document.getElementById('active-filter-chip').classList.add('hidden');
+      }
+      feed.sort((a, b) => b.date.localeCompare(a.date));
+      document.getElementById('recent-count-label').textContent = `${feed.length} items`;
+
+      document.getElementById('recent-body').innerHTML = feed.map(t => {
+        const f = getFund(t.fundId);
+        const isFX = t.origCurrency && t.origCurrency !== state.baseCurrency;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 pr-3 text-slate-500 whitespace-nowrap">${t.date.slice(5)}</td>
+            <td class="py-2 pr-3 font-semibold text-slate-900">${esc(t.merchant)}</td>
+            <td class="py-2 pr-3 text-slate-600">${f ? `<span class="inline-flex items-center gap-1 font-semibold"><span class="w-1.5 h-1.5 rounded-full" style="background:${f.color}"></span>${f.name}</span> · ` : ''}${t.category}</td>
+            <td class="py-2 pr-3 hidden sm:table-cell">${isFX ? `<span class="amt-val px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">${fmt(t.origAmount, t.origCurrency)}</span>` : '<span class="text-slate-300">—</span>'}</td>
+            <td class="py-2 pr-3">${renderDocCell(t)}</td>
+            <td class="amt-val py-2 text-right font-bold text-slate-900 whitespace-nowrap">${fmtINR(t.amountINR)}</td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">No entries match.</td></tr>';
+    }
+
+    // ==================== RENDER: FUNDS, REPORTS, SETTINGS ====================
+    function renderFunds() {
+      const totalSpentAll = state.transactions.filter(t => t.fundId).reduce((s, t) => s + t.amountINR, 0);
+      const totalBudgetAll = state.funds.reduce((s, f) => s + (f.budget || 0), 0);
+      document.getElementById('funds-summary-spent').textContent = fmtINR(totalSpentAll);
+      document.getElementById('funds-summary-left').textContent = fmtINR(Math.max(0, totalBudgetAll - totalSpentAll));
+      document.getElementById('funds-summary-included').textContent = state.funds.filter(f => f.includeInMonthly).length;
+      document.getElementById('funds-summary-count').textContent = state.funds.length;
+
+      const grid = document.getElementById('funds-grid');
+      grid.innerHTML = state.funds.map(f => {
+        const txs = state.transactions.filter(t => t.fundId === f.id);
+        const spentINR = txs.reduce((s, t) => s + t.amountINR, 0);
+        const leftINR = Math.max(0, (f.budget || 0) - spentINR);
+        const pct = Math.min(100, Math.round((spentINR / (f.budget || 1)) * 100));
+
+        const subItems = f.subcategories
+          .map(sub => {
+            const amt = txs.filter(t => t.category === sub).reduce((s, t) => s + t.amountINR, 0);
+            const share = spentINR > 0 ? Math.round((amt / spentINR) * 100) : 0;
+            return { name: sub, amt, share };
+          })
+          .sort((a, b) => b.amt - a.amt);
+
+        return `
+          <div class="bento p-4 space-y-3.5 flex flex-col">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="w-3 h-3 rounded-full shrink-0" style="background:${f.color}"></span>
+                  <h2 class="text-sm font-bold text-slate-900">${esc(f.name)}</h2>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">${f.subtitle || 'Dedicated personal fund'}</p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" data-open-docs-fund="${f.id}" class="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold whitespace-nowrap">Docs (${(f.docs || []).length})</button>
+                <button type="button" data-fund-add-tx="${f.id}" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold transition whitespace-nowrap">+ Expense</button>
+              </div>
+            </div>
+
+            <!-- Clear Budget Bar -->
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
+              <div class="flex items-baseline justify-between gap-2">
+                <div>
+                  <span class="amt-val text-base font-bold text-slate-900">${fmtINR(spentINR)}</span>
+                  <span class="text-[11px] text-slate-500"> spent (${pct}%)</span>
+                </div>
+                <span class="amt-val text-[11px] font-semibold text-emerald-700">${fmtINR(leftINR)} left</span>
+              </div>
+              <div class="h-2.5 rounded-full bg-slate-200/80 overflow-hidden">
+                <div class="h-full rounded-full transition-all" style="width:${pct}%; background:${f.color}"></div>
+              </div>
+              <div class="flex items-center justify-between pt-1">
+                <span class="text-[11px] text-slate-600 font-medium">Include in Monthly Spend?</span>
+                <button type="button" data-fund-toggle="${f.id}" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition ${f.includeInMonthly ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-100'}">${f.includeInMonthly ? 'Yes — Included' : 'No — Kept Separate'}</button>
+              </div>
+            </div>
+
+            <!-- Sorted Sub-Items with Mini Progress Bars -->
+            <div class="space-y-2 flex-1">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Where money went (${subItems.length} categories)</div>
+              <div class="space-y-2">
+                ${subItems.map(sub => `
+                  <div class="space-y-1">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-medium text-slate-700 truncate">${esc(sub.name)}</span>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-[10px] text-slate-500 font-semibold">${sub.share}%</span>
+                        <strong class="amt-val text-slate-900">${fmtINR(sub.amt)}</strong>
+                      </div>
+                    </div>
+                    <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div class="h-full rounded-full" style="width:${sub.share}%; background:${f.color}"></div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="flex gap-2 pt-2 border-t border-slate-100">
+              <input type="text" data-sub-input="${f.id}" placeholder="New sub-category (e.g. Plumbing)" class="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button type="button" data-add-sub="${f.id}" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">Add Item</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-fund-toggle]').forEach(b => b.addEventListener('click', () => {
+        const f = getFund(b.dataset.fundToggle);
+        f.includeInMonthly = !f.includeInMonthly;
+        saveState(); renderAll();
+        toast(`${f.name} ${f.includeInMonthly ? 'included in' : 'excluded from'} Monthly Spend`);
+      }));
+      grid.querySelectorAll('[data-fund-add-tx]').forEach(b => b.addEventListener('click', () => {
+        document.getElementById('open-add-btn').click();
+        const bEl = document.getElementById('add-bucket');
+        bEl.value = b.dataset.fundAddTx;
+        bEl.onchange();
+      }));
+      grid.querySelectorAll('[data-add-sub]').forEach(b => b.addEventListener('click', () => {
+        const inp = grid.querySelector(`[data-sub-input="${b.dataset.addSub}"]`);
+        const v = inp.value.trim();
+        const f = getFund(b.dataset.addSub);
+        if (v && f && !f.subcategories.includes(v)) { f.subcategories.push(v); saveState(); renderAll(); toast(`Added "${v}" to ${f.name}`); }
+      }));
+    }
+
+    function renderReports() {
+      const scopeEl = document.getElementById('report-scope');
+      const prevScope = scopeEl.value || 'ALL';
+      scopeEl.innerHTML = `<option value="ALL">All (Regular + Funds)</option><option value="REGULAR">Regular Only</option>` + state.funds.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+      scopeEl.value = prevScope;
+
+      const catEl = document.getElementById('report-category');
+      const prevCat = catEl.value || 'ALL';
+      const cats = scopeEl.value === 'REGULAR' ? REGULAR_CATEGORIES
+        : scopeEl.value === 'ALL' ? [...new Set([...REGULAR_CATEGORIES, ...state.funds.flatMap(f => f.subcategories)])]
+        : (getFund(scopeEl.value)?.subcategories || []);
+      catEl.innerHTML = `<option value="ALL">All Categories</option>` + cats.map(c => `<option value="${c}">${c}</option>`).join('');
+      if (cats.includes(prevCat)) catEl.value = prevCat;
+
+      const preset = document.getElementById('report-date-preset').value;
+      const customBox = document.getElementById('report-custom-range');
+      customBox.classList.toggle('hidden', preset !== 'CUSTOM');
+
+      const TODAY = '2026-12-28';
+      let minDate = null;
+      let maxDate = null;
+      let rangeLabel = 'All Time';
+
+      if (preset === 'TODAY') { minDate = maxDate = TODAY; rangeLabel = 'Today (2026-12-28)'; }
+      else if (preset === 'YESTERDAY') { minDate = maxDate = '2026-12-27'; rangeLabel = 'Yesterday (2026-12-27)'; }
+      else if (preset === 'LAST_7') { minDate = '2026-12-22'; maxDate = TODAY; rangeLabel = 'Last 7 Days (2026-12-22 to 2026-12-28)'; }
+      else if (preset === 'LAST_30') { minDate = '2026-11-29'; maxDate = TODAY; rangeLabel = 'Last 30 Days (2026-11-29 to 2026-12-28)'; }
+      else if (preset === 'THIS_MONTH') { minDate = '2026-12-01'; maxDate = '2026-12-31'; rangeLabel = 'This Month (Dec 2026)'; }
+      else if (preset === 'LAST_MONTH') { minDate = '2026-11-01'; maxDate = '2026-11-30'; rangeLabel = 'Last Month (Nov 2026)'; }
+      else if (preset === 'THIS_QUARTER') { minDate = '2026-10-01'; maxDate = '2026-12-31'; rangeLabel = 'This Quarter (Q4: Oct–Dec 2026)'; }
+      else if (preset === 'THIS_YEAR') { minDate = '2026-01-01'; maxDate = '2026-12-31'; rangeLabel = 'This Year (2026)'; }
+      else if (preset === 'CUSTOM') {
+        minDate = document.getElementById('report-date-from').value || null;
+        maxDate = document.getElementById('report-date-to').value || null;
+        rangeLabel = `Custom (${minDate || 'Start'} → ${maxDate || 'End'})`;
+      }
+
+      const q = (document.getElementById('report-search').value || '').toLowerCase();
+      const rows = state.transactions.filter(t => {
+        if (minDate && t.date < minDate) return false;
+        if (maxDate && t.date > maxDate) return false;
+        if (scopeEl.value === 'REGULAR' && t.fundId) return false;
+        if (scopeEl.value !== 'ALL' && scopeEl.value !== 'REGULAR' && t.fundId !== scopeEl.value) return false;
+        if (catEl.value !== 'ALL' && t.category !== catEl.value) return false;
+        if (q && !t.merchant.toLowerCase().includes(q) && !t.category.toLowerCase().includes(q)) return false;
+        return true;
+      }).sort((a, b) => b.date.localeCompare(a.date));
+
+      window.__lastReportRows = rows;
+      document.getElementById('report-date-summary').textContent = `${rangeLabel} · ${rows.length} entries`;
+      document.getElementById('report-total').textContent = fmtINR(rows.reduce((s, t) => s + t.amountINR, 0));
+      const map = {};
+      rows.forEach(t => { map[t.category] = (map[t.category] || 0) + toBase(t.amountINR); });
+      const lbls = Object.keys(map);
+      if (charts.report) charts.report.destroy();
+      charts.report = new Chart(document.getElementById('reportBarChart'), {
+        type: 'bar',
+        data: { labels: lbls, datasets: [{ data: lbls.map(l => Math.round(map[l])), backgroundColor: '#4f46e5', borderRadius: 6 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmt(c.parsed.y) } } } }
+      });
+
+      document.getElementById('report-body').innerHTML = rows.map(t => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 pr-3 text-slate-500 whitespace-nowrap">${t.date}</td>
+          <td class="py-2 pr-3 font-semibold text-slate-900">${esc(t.merchant)}</td>
+          <td class="py-2 pr-3 text-slate-600">${getFund(t.fundId)?.name || 'Regular'}</td>
+          <td class="py-2 pr-3 text-slate-600">${t.category}</td>
+          <td class="py-2 pr-3">${renderDocCell(t)}</td>
+          <td class="amt-val py-2 text-right font-bold text-slate-900 whitespace-nowrap">${fmtINR(t.amountINR)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderSettings() {
+      const sel = document.getElementById('settings-currency');
+      sel.innerHTML = CURRENCIES.map(c => `<option value="${c.code}">${c.code} (${c.symbol.trim()})</option>`).join('');
+      sel.value = state.baseCurrency;
+      document.getElementById('fx-live-pill').textContent = state.fxLive ? 'Live Rates' : 'Cached Offline';
+      document.getElementById('fx-rates-preview').innerHTML = CURRENCIES.filter(c => c.code !== state.baseCurrency).slice(0, 4).map(c => `
+        <div class="p-2 rounded-lg bg-slate-50 border border-slate-100 text-center"><div class="text-slate-400">1 ${c.code}</div><strong class="text-slate-900">${fmt(toBase(state.fxRatesToINR[c.code]))}</strong></div>
+      `).join('');
+
+      const autoBtn = document.getElementById('toggle-autodetect-btn');
+      autoBtn.textContent = state.autoDetectEnabled ? 'Enabled' : 'Paused';
+      autoBtn.className = state.autoDetectEnabled ? 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200' : 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
+
+      document.getElementById('sync-status-pill').textContent = state.cloudSyncSignedIn ? 'E2EE Sync On' : 'Offline Local';
+      document.getElementById('signin-btn-text').textContent = state.cloudSyncSignedIn ? 'Sign Out (Keep Local)' : 'Enable Multi-Device Login';
+      document.getElementById('sync-device-box').classList.toggle('hidden', !state.cloudSyncSignedIn);
+
+      const gdBtn = document.getElementById('toggle-gdrive-btn');
+      gdBtn.textContent = state.gdriveLinked ? 'Linked' : 'Link Drive';
+      gdBtn.className = state.gdriveLinked
+        ? 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'
+        : 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 text-white';
+      document.getElementById('gdrive-folder-box').classList.toggle('hidden', !state.gdriveLinked);
+      document.getElementById('gdrive-default-chk').checked = !!state.gdriveDefault;
+
+      const lockBtn = document.getElementById('toggle-applock-btn');
+      lockBtn.textContent = `App Lock: ${state.appLockEnabled ? 'On' : 'Off'}`;
+      lockBtn.className = state.appLockEnabled ? 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200' : 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
+    }
+
+    function updateAddFXPreview() {
+      const amt = Number(document.getElementById('add-amount').value);
+      const curr = document.getElementById('add-currency').value;
+      const box = document.getElementById('add-fx-preview');
+      if (!amt || curr === state.baseCurrency) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      box.innerHTML = `<span>${fmt(amt, curr)} ≈ <strong>${fmt(toBase(toINR(amt, curr)))}</strong></span><span class="text-[10px]">${state.fxLive ? 'Live FX' : 'Cached FX'}</span>`;
+    }
+
+    function showOnboarding() {
+      onboardingCurr = state.baseCurrency;
+      const g = document.getElementById('onboarding-currency-grid');
+      const draw = () => {
+        g.innerHTML = CURRENCIES.slice(0, 6).map(c => `
+          <button type="button" data-c="${c.code}" class="p-2.5 rounded-xl border text-center ${onboardingCurr === c.code ? 'border-indigo-600 bg-indigo-50 text-indigo-900 font-bold' : 'border-slate-200 text-slate-700 font-semibold'}">
+            <div class="text-sm">${c.symbol.trim()}</div><div class="text-[11px]">${c.code}</div>
+          </button>
+        `).join('');
+        g.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => { onboardingCurr = b.dataset.c; draw(); }));
+      };
+      draw();
+      document.getElementById('modal-onboarding').classList.remove('hidden');
+    }
+
+    // ==================== RENDER: SMART INSIGHTS & MEMORY ====================
+    function setInsightPref(key, label, value) {
+      if (!state.insightPrefs) state.insightPrefs = {};
+      if (state.insightPrefs[key] === value) delete state.insightPrefs[key];
+      else state.insightPrefs[key] = value;
+      saveState();
+      renderInsights();
+      if (state.insightPrefs[key] === 'like') toast(`Confirmed: "${label}" will stay flagged for future analysis.`, 'success');
+      else if (state.insightPrefs[key] === 'dislike') toast(`Dismissed: "${label}" won't be flagged again.`, 'warn');
+      else toast(`Reset preference for "${label}".`);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderInsights() {
+      const prefs = state.insightPrefs || {};
+      const decReg = state.transactions.filter(t => t.date.startsWith('2026-12') && !t.fundId);
+      const decTotalINR = decReg.reduce((s, t) => s + t.amountINR, 0) || 1;
+
+      // 1. What's eating budget (top regular categories in Dec)
+      const catMap = {};
+      decReg.forEach(t => { catMap[t.category] = (catMap[t.category] || 0) + t.amountINR; });
+      const eaters = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
+      const topCat = eaters[0] ? `${eaters[0][0]} (${Math.round((eaters[0][1] / decTotalINR) * 100)}%)` : '—';
+      document.getElementById('ins-top-eater').textContent = topCat;
+
+      document.getElementById('ins-budget-eaters').innerHTML = eaters.slice(0, 5).map(([cat, amt], idx) => {
+        const pct = Math.round((amt / decTotalINR) * 100);
+        const color = idx === 0 ? '#f59e0b' : idx === 1 ? '#4f46e5' : '#64748b';
+        return `
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="font-semibold text-slate-800">${idx + 1}. ${cat}</span>
+              <span><span class="text-slate-400 text-[10px] mr-1.5">${pct}%</span><strong class="amt-val text-slate-900">${fmtINR(amt)}</strong></span>
+            </div>
+            <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%; background:${color}"></div></div>
+          </div>
+        `;
+      }).join('');
+
+      // 2. Recurring expenses (merchants appearing >=2 times OR utilities/coaching/subscriptions)
+      const merchCounts = {};
+      state.transactions.forEach(t => {
+        const key = t.merchant.toLowerCase().trim();
+        if (!merchCounts[key]) merchCounts[key] = { label: t.merchant, count: 0, totalINR: 0, category: t.category, isUtility: ['Utilities', 'Coaching & Activities', 'Tuition Fees'].includes(t.category) };
+        merchCounts[key].count++;
+        merchCounts[key].totalINR += t.amountINR;
+      });
+      const recurring = Object.entries(merchCounts)
+        .filter(([k, v]) => (v.count >= 2 || v.isUtility) && prefs[k] !== 'dislike')
+        .map(([k, v]) => ({ key: k, label: v.label, avgINR: Math.round(v.totalINR / v.count), category: v.category, count: v.count }));
+      const recurringINR = recurring.reduce((s, r) => s + r.avgINR, 0);
+      document.getElementById('ins-recurring-total').textContent = fmtINR(recurringINR);
+
+      document.getElementById('ins-recurring-list').innerHTML = recurring.length ? recurring.map(r => {
+        const p = prefs[r.key];
+        return `
+          <div class="p-2.5 rounded-xl border ${p === 'like' ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-100'} flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-semibold text-slate-900 truncate">${esc(r.label)} ${p === 'like' ? '<span class="ml-1 text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Confirmed</span>' : ''}</div>
+              <div class="text-[10px] text-slate-500">${r.category} · ${r.count > 1 ? `Seen ${r.count}×` : 'Monthly bill'}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <strong class="amt-val text-slate-900">${fmtINR(r.avgINR)}</strong>
+              <button type="button" data-pref-key="${r.key}" data-pref-label="${r.label}" data-pref-val="like" class="pref-btn px-1.5 py-1 rounded-lg border text-[11px] ${p === 'like' ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 hover:bg-emerald-50'}" title="Analysis is correct — keep tracking">👍</button>
+              <button type="button" data-pref-key="${r.key}" data-pref-label="${r.label}" data-pref-val="dislike" class="pref-btn px-1.5 py-1 rounded-lg border text-[11px] bg-white border-slate-200 hover:bg-rose-50" title="Wrong analysis — do not flag again">👎</button>
+            </div>
+          </div>
+        `;
+      }).join('') : '<div class="p-3 text-center text-xs text-slate-400">No recurring items currently flagged.</div>';
+
+      // 3. Potential unwanted / discretionary candidates
+      // 👍 Like = Analysis CORRECT (stays visible, confirmed & remembered for future flags)
+      // 👎 Dislike = Analysis WRONG (hidden immediately, remembered so it is never flagged again)
+      const candidates = decReg.filter(t => ['Dining', 'Shopping', 'Travel'].includes(t.category)).map(t => ({
+        key: t.merchant.toLowerCase().trim(),
+        label: t.merchant,
+        category: t.category,
+        amountINR: t.amountINR,
+        reason: t.category === 'Dining' ? 'Discretionary dining out' : t.category === 'Shopping' ? 'Impulse / apparel spend' : 'Overseas / travel spend'
+      }));
+      const activeFlagged = candidates.filter(c => prefs[c.key] !== 'dislike');
+
+      document.getElementById('ins-unwanted-list').innerHTML = activeFlagged.length
+        ? activeFlagged.map(c => {
+            const p = prefs[c.key];
+            return `
+              <div class="p-2.5 rounded-xl border ${p === 'like' ? 'bg-emerald-50/60 border-emerald-200' : 'bg-white border-slate-200'} flex items-center justify-between gap-2 text-xs">
+                <div class="min-w-0">
+                  <div class="font-semibold text-slate-900 truncate">${esc(c.label)} ${p === 'like' ? '<span class="ml-1 text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Confirmed 👍</span>' : ''}</div>
+                  <div class="text-[10px] text-slate-500">${c.reason}</div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <strong class="amt-val text-slate-900">${fmtINR(c.amountINR)}</strong>
+                  <button type="button" data-pref-key="${c.key}" data-pref-label="${c.label}" data-pref-val="like" class="pref-btn px-1.5 py-1 rounded-lg border text-[11px] ${p === 'like' ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 hover:bg-emerald-50'}" title="Analysis is correct — keep flagging">👍</button>
+                  <button type="button" data-pref-key="${c.key}" data-pref-label="${c.label}" data-pref-val="dislike" class="pref-btn px-1.5 py-1 rounded-lg border bg-white border-slate-200 hover:bg-rose-50 text-[11px]" title="Wrong analysis — never flag again">👎</button>
+                </div>
+              </div>
+            `;
+          }).join('')
+        : '<div class="p-4 text-center text-xs text-slate-500 bg-slate-50 rounded-xl font-medium">All items dismissed — nothing flagged right now.</div>';
+
+      // Show dismissed (👎) items with 1-click undo
+      const dismissedAll = Object.entries(prefs).filter(([, v]) => v === 'dislike');
+      const likedBox = document.getElementById('ins-liked-box');
+      likedBox.classList.toggle('hidden', dismissedAll.length === 0);
+      document.getElementById('ins-liked-chips').innerHTML = dismissedAll.map(([k]) => `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-[10px] font-semibold">
+          👎 ${esc(k)} <button type="button" data-unpref="${k}" class="hover:text-rose-950 ml-0.5">✕</button>
+        </span>
+      `).join('');
+
+      // 4. Where you can save (confirmed 👍 unwanted items + category optimization tips)
+      const confirmedSaveINR = candidates.filter(c => prefs[c.key] === 'like').reduce((s, c) => s + c.amountINR, 0);
+      const grocerySave = Math.round((catMap['Groceries'] || 0) * 0.12);
+      const diningSave = Math.round((catMap['Dining'] || 0) * 0.30);
+      const totalPotentialSave = confirmedSaveINR + grocerySave + diningSave;
+      document.getElementById('ins-savings-total').textContent = fmtINR(totalPotentialSave);
+      document.getElementById('ins-pref-count').textContent = `${Object.keys(prefs).length} preference(s) learned`;
+
+      const tips = [];
+      if (confirmedSaveINR > 0) tips.push({ title: 'Cut your 👍 confirmed flags', desc: 'Based on flagged expenses where you agreed with the analysis.', save: confirmedSaveINR, tone: 'emerald' });
+      if (grocerySave > 0) tips.push({ title: 'Consolidate instant grocery orders', desc: 'Shift top-ups into one monthly bulk basket to save ~12%.', save: grocerySave, tone: 'emerald' });
+      if (diningSave > 0) tips.push({ title: 'Trim weekend dining by 30%', desc: 'One less dine-out saves significantly without cutting essentials.', save: diningSave, tone: 'indigo' });
+      tips.push({ title: 'Use reward vouchers for utilities', desc: 'Optimize card reward points on recurring electricity & shopping.', save: Math.round((catMap['Utilities'] || 0) * 0.05), tone: 'amber' });
+
+      document.getElementById('ins-save-tips').innerHTML = tips.map(tip => `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-start justify-between gap-3 text-xs">
+          <div>
+            <div class="font-bold text-slate-900">${tip.title}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">${tip.desc}</div>
+          </div>
+          <span class="amt-val px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold whitespace-nowrap">+${fmtINR(tip.save)}/mo</span>
+        </div>
+      `).join('');
+
+      document.querySelectorAll('.pref-btn').forEach(btn => {
+        btn.addEventListener('click', () => setInsightPref(btn.dataset.prefKey, btn.dataset.prefLabel, btn.dataset.prefVal));
+      });
+      document.querySelectorAll('[data-unpref]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          delete state.insightPrefs[btn.dataset.unpref];
+          saveState();
+          renderInsights();
+          toast('Item restored to analysis.');
+        });
+      });
+    }
+
+    function renderAll() {
+      renderOverview();
+      renderFunds();
+      renderInsights();
+      renderReports();
+      renderSettings();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+      document.querySelectorAll('.goto-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.goto)));
+      document.getElementById('header-curr-btn').addEventListener('click', () => switchTab('settings'));
+
+      document.getElementById('month-select').addEventListener('change', e => {
+        state.selectedMonth = e.target.value; crossFilterCategory = null; saveState(); renderOverview();
+      });
+
+      document.getElementById('privacy-eye-btn').addEventListener('click', () => {
+        state.privacyBlur = !state.privacyBlur; saveState(); renderOverview();
+        if (window.lucide) lucide.createIcons();
+      });
+
+      document.getElementById('tile-fund-select').addEventListener('change', e => {
+        state.activeTileFundId = e.target.value; crossFilterCategory = null; saveState(); renderOverview();
+      });
+
+      document.getElementById('clear-filter-btn').addEventListener('click', () => {
+        crossFilterCategory = null; renderOverview();
+      });
+
+      // Carousel jump pills, arrows, swipe-sync & tile-click sync
+      const carousel = document.getElementById('chart-carousel');
+      const jumpPills = Array.from(document.querySelectorAll('.jump-pill'));
+      const tiles = Array.from(carousel.querySelectorAll('.chart-tile'));
+      let carouselJumpLock = false;
+      let carouselJumpTimer = null;
+
+      function setActiveJumpPill(tileId) {
+        jumpPills.forEach(p => {
+          if (p.dataset.jump === tileId) {
+            p.className = 'jump-pill px-2.5 py-1 rounded-full bg-slate-900 text-white text-[11px] font-semibold whitespace-nowrap transition';
+          } else {
+            p.className = 'jump-pill px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-[11px] font-semibold whitespace-nowrap transition';
+          }
+        });
+      }
+
+      function scrollToTile(tileId) {
+        const target = document.getElementById(tileId);
+        if (!target) return;
+        carouselJumpLock = true;
+        clearTimeout(carouselJumpTimer);
+        setActiveJumpPill(tileId);
+        carousel.scrollTo({ left: target.offsetLeft - carousel.offsetLeft, behavior: 'smooth' });
+        carouselJumpTimer = setTimeout(() => { carouselJumpLock = false; }, 450);
+      }
+
+      jumpPills.forEach(pill => {
+        pill.addEventListener('click', () => scrollToTile(pill.dataset.jump));
+      });
+
+      // Selecting/clicking any tile immediately updates the upper label pill
+      tiles.forEach(tile => {
+        tile.addEventListener('pointerdown', () => setActiveJumpPill(tile.id));
+      });
+
+      // Swiping / scrolling updates the active upper label pill in real time
+      let scrollRaf = null;
+      carousel.addEventListener('scroll', () => {
+        if (carouselJumpLock || scrollRaf) return;
+        scrollRaf = requestAnimationFrame(() => {
+          scrollRaf = null;
+          const maxScroll = carousel.scrollWidth - carousel.clientWidth;
+          if (maxScroll > 0 && carousel.scrollLeft >= maxScroll - 16) {
+            setActiveJumpPill(tiles[tiles.length - 1].id);
+            return;
+          }
+          const cRect = carousel.getBoundingClientRect();
+          let bestTile = tiles[0];
+          let bestDist = Infinity;
+          tiles.forEach(tile => {
+            const dist = Math.abs(tile.getBoundingClientRect().left - cRect.left);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestTile = tile;
+            }
+          });
+          if (bestTile) setActiveJumpPill(bestTile.id);
+        });
+      }, { passive: true });
+
+      document.getElementById('scroll-left-btn').addEventListener('click', () => {
+        const curIdx = jumpPills.findIndex(p => p.classList.contains('bg-slate-900'));
+        const prevIdx = Math.max(0, curIdx - 1);
+        scrollToTile(tiles[prevIdx].id);
+      });
+      document.getElementById('scroll-right-btn').addEventListener('click', () => {
+        const curIdx = jumpPills.findIndex(p => p.classList.contains('bg-slate-900'));
+        const nextIdx = Math.min(tiles.length - 1, curIdx + 1);
+        scrollToTile(tiles[nextIdx].id);
+      });
+
+      // Add modal
+      document.getElementById('open-add-btn').addEventListener('click', () => {
+        const cEl = document.getElementById('add-currency');
+        cEl.innerHTML = CURRENCIES.map(c => `<option value="${c.code}">${c.code}</option>`).join('');
+        cEl.value = state.baseCurrency;
+        const bEl = document.getElementById('add-bucket');
+        const catEl = document.getElementById('add-category');
+        bEl.innerHTML = `<option value="REGULAR">Regular Monthly</option>` + state.funds.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+        const sync = () => { catEl.innerHTML = (bEl.value === 'REGULAR' ? REGULAR_CATEGORIES : (getFund(bEl.value)?.subcategories || [])).map(x => `<option value="${x}">${x}</option>`).join(''); };
+        bEl.onchange = sync; sync(); updateAddFXPreview();
+        document.getElementById('modal-add').classList.remove('hidden');
+      });
+      document.getElementById('add-amount').addEventListener('input', updateAddFXPreview);
+      document.getElementById('add-currency').addEventListener('change', updateAddFXPreview);
+      document.getElementById('open-new-fund-btn').addEventListener('click', () => document.getElementById('modal-fund').classList.remove('hidden'));
+      document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.close).classList.add('hidden')));
+
+      document.getElementById('save-expense-btn').addEventListener('click', () => {
+        const merchant = document.getElementById('add-merchant').value.trim();
+        const amt = Number(document.getElementById('add-amount').value);
+        const curr = document.getElementById('add-currency').value;
+        if (!merchant || !amt) return toast('Enter merchant and amount.', 'warn');
+        const tx = {
+          id: 't_' + Date.now(), date: document.getElementById('add-date').value, merchant,
+          amountINR: toINR(amt, curr), origCurrency: curr, origAmount: amt,
+          fundId: document.getElementById('add-bucket').value === 'REGULAR' ? null : document.getElementById('add-bucket').value,
+          category: document.getElementById('add-category').value,
+          docs: pendingAddDoc ? [{
+            id: 'doc_' + Date.now(),
+            name: pendingAddDoc.name,
+            type: pendingAddDoc.type,
+            storage: (state.gdriveLinked && state.gdriveDefault) ? 'gdrive' : 'local',
+            dataUrl: pendingAddDoc.dataUrl && pendingAddDoc.dataUrl.length < 350000 ? pendingAddDoc.dataUrl : null,
+            isImage: pendingAddDoc.isImage,
+            addedAt: document.getElementById('add-date').value
+          }] : []
+        };
+        pendingAddDoc = null;
+        document.getElementById('add-doc-status').classList.add('hidden');
+        if (isSilentDuplicate(tx)) toast('Duplicate prevented silently.', 'warn');
+        else { state.transactions.push(tx); saveState(); renderAll(); toast(`Saved ${fmt(amt, curr)}.`, 'success'); }
+        document.getElementById('modal-add').classList.add('hidden');
+        document.getElementById('add-merchant').value = '';
+        document.getElementById('add-amount').value = '';
+      });
+
+      document.getElementById('save-fund-btn').addEventListener('click', () => {
+        const name = document.getElementById('new-fund-name').value.trim();
+        const budget = Number(document.getElementById('new-fund-budget').value) || 100000;
+        const subs = document.getElementById('new-fund-subs').value.split(',').map(s => s.trim()).filter(Boolean);
+        if (!name) return toast('Enter fund name.', 'warn');
+        state.funds.push({ id: 'fund_' + Date.now(), name, subtitle: 'Dedicated fund', budget: toINR(budget, state.baseCurrency), color: '#6366f1', includeInMonthly: false, subcategories: subs.length ? subs : ['General'] });
+        saveState(); renderAll(); document.getElementById('modal-fund').classList.add('hidden'); toast(`Created "${name}".`, 'success');
+      });
+
+      // Reports & Settings listeners
+      ['report-date-preset', 'report-date-from', 'report-date-to', 'report-scope', 'report-category', 'report-search'].forEach(id => {
+        document.getElementById(id).addEventListener('input', renderReports);
+        document.getElementById(id).addEventListener('change', renderReports);
+      });
+      document.getElementById('ins-reset-prefs-btn').addEventListener('click', () => {
+        state.insightPrefs = {};
+        saveState();
+        renderInsights();
+        toast('Cleared all liked/disliked preferences.');
+      });
+      document.getElementById('report-reset-btn').addEventListener('click', () => {
+        document.getElementById('report-date-preset').value = 'ALL';
+        document.getElementById('report-scope').value = 'ALL';
+        document.getElementById('report-category').value = 'ALL';
+        document.getElementById('report-search').value = '';
+        renderReports();
+        toast('Report filters reset.');
+      });
+      document.getElementById('export-csv-btn').addEventListener('click', () => {
+        const exportRows = window.__lastReportRows || state.transactions;
+        const csv = 'Date,Merchant,Bucket,Category,OrigCurrency,OrigAmount,BaseAmount\n' +
+          exportRows.map(t => [t.date, `"${t.merchant}"`, getFund(t.fundId)?.name || 'Regular', t.category, t.origCurrency, t.origAmount, Math.round(toBase(t.amountINR))].join(',')).join('\n');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'splitledger_filtered_report.csv'; a.click();
+        toast(`Exported ${exportRows.length} filtered rows to CSV.`, 'success');
+      });
+      document.getElementById('settings-currency').addEventListener('change', e => { state.baseCurrency = e.target.value; saveState(); renderAll(); toast(`Currency: ${state.baseCurrency}`); });
+      document.getElementById('refresh-fx-btn').addEventListener('click', async () => toast(await fetchLiveFX() ? 'Live FX updated.' : 'Offline — using cached rates.', 'success'));
+      document.getElementById('toggle-autodetect-btn').addEventListener('click', () => { state.autoDetectEnabled = !state.autoDetectEnabled; saveState(); renderSettings(); });
+      document.getElementById('simulate-sync-btn').addEventListener('click', () => toast('Silent scan complete: 1 duplicate ignored, 0 new items.', 'success'));
+      document.getElementById('toggle-gdrive-btn').addEventListener('click', () => {
+        state.gdriveLinked = !state.gdriveLinked;
+        saveState(); renderSettings();
+        toast(state.gdriveLinked ? 'Google Drive linked (/SplitLedger/Docs/).' : 'Google Drive unlinked — uploads stay local.');
+      });
+      document.getElementById('gdrive-default-chk').addEventListener('change', e => {
+        state.gdriveDefault = e.target.checked; saveState();
+      });
+      document.getElementById('header-scan-btn').addEventListener('click', () => openScannerModal('new_expense'));
+      document.getElementById('open-scanner-from-add-btn').addEventListener('click', () => openScannerModal('new_expense'));
+      document.getElementById('open-scanner-from-docs-btn').addEventListener('click', () => openScannerModal('existing_docs'));
+      document.getElementById('scanner-close-btn').addEventListener('click', () => { stopScannerCamera(); document.getElementById('modal-scanner').classList.add('hidden'); });
+      document.getElementById('scanner-sample-tile-btn').addEventListener('click', () => loadSampleReceipt('tile'));
+      document.getElementById('scanner-sample-cafe-btn').addEventListener('click', () => loadSampleReceipt('cafe'));
+      document.getElementById('scanner-run-ocr-btn').addEventListener('click', runScannerOCR);
+      document.getElementById('scanner-parse-text-btn').addEventListener('click', () => {
+        const txt = document.getElementById('ocr-raw-text').value;
+        if (!txt.trim()) return toast('Paste some receipt text first.', 'warn');
+        parseOCRReceiptText(txt);
+        document.getElementById('scanner-ocr-status').textContent = 'Parsed pasted receipt text ✓ — verify fields below.';
+      });
+      document.getElementById('scanner-rotate-btn').addEventListener('click', () => {
+        if (!scannerSourceImg) return toast('Load or capture a document first.', 'warn');
+        scannerRotation = (scannerRotation + 90) % 360;
+        renderScannerCanvas();
+      });
+      document.getElementById('scanner-crop-btn').addEventListener('click', () => {
+        if (!scannerSourceImg) return toast('Load or capture a document first.', 'warn');
+        scannerTrimPct = scannerTrimPct > 0 ? 0 : 0.06;
+        syncScannerSliders();
+        renderScannerCanvas();
+        toast(scannerTrimPct > 0 ? 'Auto-trimmed receipt borders.' : 'Reset crop.');
+      });
+      document.getElementById('scanner-trim-range').addEventListener('input', e => {
+        scannerTrimPct = (parseInt(e.target.value, 10) || 0) / 100;
+        document.getElementById('scanner-trim-val').textContent = `${e.target.value}%`;
+        renderScannerCanvas();
+      });
+      document.getElementById('scanner-contrast-range').addEventListener('input', e => {
+        scannerContrastAdj = parseInt(e.target.value, 10) || 0;
+        document.getElementById('scanner-contrast-val').textContent = `${scannerContrastAdj > 0 ? '+' : ''}${scannerContrastAdj}`;
+        renderScannerCanvas();
+      });
+
+      document.querySelectorAll('.scan-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          scannerFilter = btn.dataset.filter;
+          document.querySelectorAll('.scan-filter-btn').forEach(b => {
+            b.className = b.dataset.filter === scannerFilter
+              ? 'scan-filter-btn px-2 py-1 rounded-md bg-slate-900 text-white text-[10px] font-bold'
+              : 'scan-filter-btn px-2 py-1 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold';
+          });
+          renderScannerCanvas();
+        });
+      });
+
+      document.getElementById('scanner-start-cam-btn').addEventListener('click', async () => {
+        const statusEl = document.getElementById('scanner-ocr-status');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          statusEl.textContent = 'Live camera API unavailable here — tap Snap Photo or Load Image.';
+          toast('Use Snap Photo (native camera) or Load Image here.', 'warn');
+          return;
+        }
+        try {
+          stopScannerCamera();
+          scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          const vid = document.getElementById('scanner-video');
+          vid.srcObject = scannerStream;
+          await vid.play().catch(() => {});
+          vid.classList.remove('hidden');
+          document.getElementById('scanner-canvas').classList.add('hidden');
+          document.getElementById('scanner-empty-msg').classList.add('hidden');
+          document.getElementById('scanner-capture-btn').classList.remove('hidden');
+          document.getElementById('scanner-guides').classList.remove('hidden');
+          statusEl.textContent = 'Align receipt inside green corners & tap Capture Frame.';
+        } catch {
+          statusEl.textContent = 'Camera blocked in this preview — tap Snap Photo or Load Image.';
+          toast('Camera blocked here — use Snap Photo or Load Image.', 'warn');
+        }
+      });
+
+      document.getElementById('scanner-capture-btn').addEventListener('click', () => {
+        const vid = document.getElementById('scanner-video');
+        if (!vid.videoWidth) return toast('Camera still starting — try again in a second.', 'warn');
+        scannerSourceImg = normalizeImageToCanvas(vid, 1400);
+        scannerSampleText = null;
+        scannerRotation = 0; scannerTrimPct = 0; scannerContrastAdj = 0;
+        syncScannerSliders();
+        stopScannerCamera();
+        renderScannerCanvas();
+        runScannerOCR();
+      });
+
+      document.getElementById('scanner-cam-file-input').addEventListener('change', e => {
+        loadScannerImageFile(e.target.files?.[0]);
+        e.target.value = '';
+      });
+
+      document.getElementById('scanner-file-input').addEventListener('change', e => {
+        loadScannerImageFile(e.target.files?.[0]);
+        e.target.value = '';
+      });
+
+      document.getElementById('scanner-apply-btn').addEventListener('click', () => {
+        const dataUrl = scannerSourceImg ? document.getElementById('scanner-canvas').toDataURL('image/jpeg', 0.8) : null;
+        const docType = document.getElementById('ocr-doc-type').value;
+        const merch = document.getElementById('ocr-merchant').value.trim() || 'Scanned Expense';
+        const safeName = `${merch.replace(/[^A-Za-z0-9]/g, '_').slice(0, 20)}_${docType}.jpg`;
+        stopScannerCamera();
+        document.getElementById('modal-scanner').classList.add('hidden');
+
+        if (scannerReturnTarget === 'existing_docs' && activeDocTarget) {
+          const obj = activeDocTarget.kind === 'tx'
+            ? state.transactions.find(t => t.id === activeDocTarget.id)
+            : getFund(activeDocTarget.id);
+          if (obj) {
+            if (!obj.docs) obj.docs = [];
+            obj.docs.push({
+              id: 'doc_' + Date.now(), name: safeName, type: docType,
+              storage: (state.gdriveLinked && state.gdriveDefault) ? 'gdrive' : 'local',
+              dataUrl: dataUrl && dataUrl.length < 350000 ? dataUrl : null,
+              isImage: true, addedAt: document.getElementById('ocr-date').value
+            });
+            saveState(); renderDocsModalList(); renderAll();
+            toast(`Scanned & attached ${safeName}.`, 'success');
+          }
+          return;
+        }
+
+        // Open Quick Add Expense with ALL OCR fields pre-filled + enhanced scan attached!
+        document.getElementById('open-add-btn').click();
+        document.getElementById('add-merchant').value = merch;
+        document.getElementById('add-amount').value = document.getElementById('ocr-amount').value || '';
+        document.getElementById('add-currency').value = document.getElementById('ocr-currency').value;
+        document.getElementById('add-date').value = document.getElementById('ocr-date').value;
+        const bVal = document.getElementById('ocr-bucket').value;
+        document.getElementById('add-bucket').value = bVal;
+        document.getElementById('add-bucket').onchange();
+        document.getElementById('add-category').value = document.getElementById('ocr-category').value;
+        updateAddFXPreview();
+
+        pendingAddDoc = { name: safeName, type: docType, dataUrl, isImage: true };
+        const st = document.getElementById('add-doc-status');
+        st.textContent = `Scanned & auto-filled: ${safeName} (${docType})`;
+        st.classList.remove('hidden');
+        toast('Expense auto-filled from scanned document!', 'success');
+      });
+      document.getElementById('add-doc-file').addEventListener('change', e => { handleDocFileSelection(e.target.files?.[0], 'add'); e.target.value = ''; });
+      document.getElementById('docs-upload-input').addEventListener('change', e => { handleDocFileSelection(e.target.files?.[0], 'modal'); e.target.value = ''; });
+      document.getElementById('toggle-signin-btn').addEventListener('click', () => { state.cloudSyncSignedIn = !state.cloudSyncSignedIn; saveState(); renderAll(); });
+      document.getElementById('toggle-applock-btn').addEventListener('click', () => { state.appLockEnabled = !state.appLockEnabled; saveState(); renderSettings(); });
+      let pendingVaultMode = null;
+      let pendingVaultEnvelope = null;
+
+      function openVaultModal(mode, envelope = null) {
+        pendingVaultMode = mode;
+        pendingVaultEnvelope = envelope;
+        document.getElementById('vault-passphrase').value = '';
+        document.getElementById('vault-modal-title').innerHTML = mode === 'export'
+          ? '<i data-lucide="lock" class="w-4 h-4 text-indigo-600"></i> Encrypt Transfer Vault'
+          : '<i data-lucide="unlock" class="w-4 h-4 text-emerald-600"></i> Decrypt Transfer Vault';
+        document.getElementById('vault-modal-desc').textContent = mode === 'export'
+          ? 'Enter a passphrase to encrypt your backup locally with AES-256-GCM (PBKDF2). You will need it to restore on a new device.'
+          : 'This backup is encrypted with AES-256-GCM. Enter your passphrase to restore.';
+        document.getElementById('vault-confirm-btn').textContent = mode === 'export' ? 'Encrypt & Download' : 'Decrypt & Restore';
+        document.getElementById('modal-vault').classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      document.getElementById('export-backup-btn').addEventListener('click', () => openVaultModal('export'));
+
+      document.getElementById('import-backup-input').addEventListener('change', e => {
+        const f = e.target.files?.[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            const parsed = JSON.parse(r.result);
+            if (parsed && parsed.format === 'splitledger-vault') {
+              openVaultModal('import', parsed);
+            } else {
+              state = { ...DEFAULT_STATE, ...parsed };
+              saveState(); renderAll();
+              toast('Restored legacy backup file.', 'success');
+            }
+          } catch { toast('Invalid backup file.', 'warn'); }
+        };
+        r.readAsText(f);
+        e.target.value = '';
+      });
+
+      document.getElementById('vault-confirm-btn').addEventListener('click', async () => {
+        const pass = document.getElementById('vault-passphrase').value;
+        if (!pass || pass.length < 6) return toast('Enter a passphrase (min 6 characters).', 'warn');
+        try {
+          if (pendingVaultMode === 'export') {
+            const envelope = await encryptVaultJSON(state, pass);
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' }));
+            a.download = 'splitledger_backup.slvault.json';
+            a.click();
+            toast('Encrypted AES-256-GCM vault downloaded.', 'success');
+          } else if (pendingVaultMode === 'import' && pendingVaultEnvelope) {
+            const decrypted = await decryptVaultJSON(pendingVaultEnvelope, pass);
+            state = { ...DEFAULT_STATE, ...decrypted };
+            saveState(); renderAll();
+            toast('Vault decrypted & restored.', 'success');
+          }
+          document.getElementById('modal-vault').classList.add('hidden');
+        } catch {
+          toast('Wrong passphrase or corrupted vault.', 'warn');
+        }
+      });
+      document.getElementById('rerun-onboarding-btn').addEventListener('click', showOnboarding);
+      document.getElementById('complete-onboarding-btn').addEventListener('click', () => {
+        state.baseCurrency = onboardingCurr; state.autoDetectEnabled = document.getElementById('onboarding-autodetect-chk').checked;
+        saveState(); document.getElementById('modal-onboarding').classList.add('hidden'); renderAll(); toast(`Setup saved (${state.baseCurrency}).`, 'success');
+      });
+
+      renderAll();
+      fetchLiveFX();
+    });
+  </script>
+</body>
+</html>

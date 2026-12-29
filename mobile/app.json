@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "SplitLedger",
+    "slug": "splitledger",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.example.splitledger",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Unlock your encrypted local expense vault with Face ID."
+      },
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.example.splitledger",
+      "allowBackup": false,
+      "permissions": [
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT"
+      ]
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-local-authentication"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+mobile/node_modules/
+
+# Expo / Mobile builds
+.expo/
+dist/
+web-build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Secrets & encrypted local backups
+.env
+.env.*
+*.slvault.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
